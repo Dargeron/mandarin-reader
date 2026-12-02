@@ -3,4 +3,4 @@ build/
 local.properties
 .idea/
 *.iml
-app/src/main/assets/cedict.gz
+app/src/main/assets/cedict.data

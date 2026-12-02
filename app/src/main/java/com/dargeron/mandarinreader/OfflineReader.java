@@ -76,7 +76,7 @@ final class OfflineReader implements AutoCloseable {
     private void loadDictionary() throws IOException {
         Map<String, Word> loaded = new HashMap<>();
         try (BufferedReader lines = new BufferedReader(new InputStreamReader(
-                new GZIPInputStream(context.getAssets().open("cedict.gz")), StandardCharsets.UTF_8))) {
+                new GZIPInputStream(context.getAssets().open("cedict.data")), StandardCharsets.UTF_8))) {
             for (String line; (line = lines.readLine()) != null; ) {
                 Matcher match = DEFINITION.matcher(line);
                 if (!match.matches()) continue;

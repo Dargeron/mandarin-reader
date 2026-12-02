@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 set -eu
 cd "$(dirname "$0")/.."
-target=app/src/main/assets/cedict.gz
+target=app/src/main/assets/cedict.data
 if [ -s "$target" ]; then exit 0; fi
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT HUP INT TERM

@@ -30,6 +30,7 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Mandarin-Reader.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Mandarin-Reader.apk
+          unzip -p Mandarin-Reader.apk assets/cedict.data | gzip -t
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Mandarin-Reader.apk
           sha256sum Mandarin-Reader.apk
       - uses: actions/upload-artifact@v4
