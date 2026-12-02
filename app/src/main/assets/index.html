@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>Mandarin Reader</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="reader.js" defer></script>
+  <script src="epub.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">读</span><h1>Mandarin Reader</h1></div>
+    <button id="sample" class="quiet" type="button">Try a sample</button>
+  </header>
+  <main>
+    <section class="panel source-panel" aria-labelledby="source-heading">
+      <div class="section-heading">
+        <h2 id="source-heading">Source text</h2>
+        <button id="import" class="secondary" type="button">Import file</button>
+      </div>
+      <label for="title">EPUB title</label>
+      <input id="title" type="text" placeholder="Mandarin Reader" maxlength="160" autocomplete="off">
+      <div id="chapters-field" hidden>
+        <label for="chapters">EPUB section</label>
+        <select id="chapters"></select>
+      </div>
+      <label class="sr-only" for="source">Mandarin text</label>
+      <textarea id="source" rows="7" placeholder="Paste Mandarin text here…" autocapitalize="off" spellcheck="false" maxlength="2000000"></textarea>
+      <div class="source-meta">
+        <span id="source-count">0 characters</span>
+        <span id="source-file">TXT, EPUB, or text-based PDF</span>
+      </div>
+      <label for="mode">Translation mode</label>
+      <select id="mode">
+        <option value="offline">On-device translation</option>
+        <option value="cloud">Contextual translation with OpenAI</option>
+      </select>
+      <div id="offline-settings" class="mode-details">
+        <p>Free. Download the Chinese translation model once, then convert without internet. Glosses use CC-CEDICT.</p>
+        <button id="prepare-offline" class="quiet" type="button">Download offline model</button>
+      </div>
+      <div id="cloud-settings" class="mode-details" hidden>
+        <label class="sr-only" for="key">OpenAI API key</label>
+        <input id="key" type="password" placeholder="OpenAI API key" autocomplete="off" spellcheck="false">
+        <p>Selected text is sent to OpenAI. API billing applies. The key is kept only for this session.</p>
+      </div>
+      <div class="convert-actions">
+        <button id="convert" class="primary" type="button">Convert text</button>
+        <button id="stop" class="secondary" type="button" hidden>Stop after this batch</button>
+      </div>
+      <progress id="progress" hidden></progress>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel reading-panel" aria-labelledby="reading-heading">
+      <div class="section-heading">
+        <h2 id="reading-heading">Reading preview</h2>
+        <button id="save" class="secondary" type="button" disabled>Save EPUB</button>
+      </div>
+      <div class="reading-toolbar">
+        <label class="check"><input id="show-original" type="checkbox"> Include original Chinese</label>
+        <p id="attribution" hidden>Translated by Google</p>
+      </div>
+      <p id="empty" class="empty">Convert some text to see the pinyin, word glosses, and English translation here.</p>
+      <div id="reading"></div>
+      <button id="more" class="quiet" type="button" hidden>Show more sentences</button>
+    </section>
+  </main>
+</body>
+</html>

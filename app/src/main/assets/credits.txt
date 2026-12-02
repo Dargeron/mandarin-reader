@@ -1,0 +1,6 @@
+Offline word dictionary: CC-CEDICT, published by MDBG and maintained by the CC-CEDICT contributors.
+Source: https://cc-cedict.org/editor/editor.php?handler=Download
+Data license: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+The app packages the upstream compressed dictionary without modification.
+Offline whole-sentence translations are provided by Google ML Kit.

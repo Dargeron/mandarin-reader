@@ -1,0 +1,268 @@
+package com.dargeron.mandarinreader;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    private static final String HOME = "file:///android_asset/index.html";
+    private static final int OPEN_DOCUMENT = 101;
+    private static final int SAVE_DOCUMENT = 102;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private WebView web;
+    private OfflineReader offline;
+    private String importId;
+    private String exportId;
+    private byte[] exportData;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        int paper = Color.rgb(250, 246, 238);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(paper);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
+                view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
+            }
+            return insets;
+        });
+        if (android.os.Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(paper);
+        getWindow().setNavigationBarColor(paper);
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+
+        web = new WebView(this);
+        web.setBackgroundColor(paper);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setAllowFileAccessFromFileURLs(false);
+        web.getSettings().setAllowUniversalAccessFromFileURLs(false);
+        web.getSettings().setBlockNetworkLoads(true);
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !HOME.equals(request.getUrl().toString());
+            }
+        });
+        web.addJavascriptInterface(new ReaderBridge(), "MandarinAndroid");
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        web.loadUrl(HOME);
+    }
+
+    private final class ReaderBridge {
+        @JavascriptInterface public void chooseFile(String id) {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .putExtra(Intent.EXTRA_MIME_TYPES,
+                                new String[]{"text/plain", "application/epub+zip", "application/pdf",
+                                        "application/octet-stream"});
+                try {
+                    importId = id;
+                    startActivityForResult(intent, OPEN_DOCUMENT);
+                } catch (ActivityNotFoundException e) {
+                    importId = null;
+                    reply(id, null, "Android’s file picker is unavailable.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void save(String id, String name, String contents) {
+            runOnUiThread(() -> {
+                try {
+                    exportData = Base64.decode(contents, Base64.DEFAULT);
+                    exportId = id;
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                            .setType("application/epub+zip").addCategory(Intent.CATEGORY_OPENABLE)
+                            .putExtra(Intent.EXTRA_TITLE, name);
+                    startActivityForResult(intent, SAVE_DOCUMENT);
+                } catch (ActivityNotFoundException | IllegalArgumentException e) {
+                    exportData = null;
+                    exportId = null;
+                    reply(id, null, "Android could not open a destination for the EPUB.");
+                }
+            });
+        }
+
+
+        @JavascriptInterface public void prepareOffline(String id) {
+            worker.execute(() -> {
+                try {
+                    offlineReader().prepare();
+                    reply(id, "ready", null);
+                } catch (Exception e) {
+                    reply(id, null, "Could not set up offline translation. Try again with access to Google’s model download servers.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void annotateOffline(String id, String payload) {
+            worker.execute(() -> {
+                try {
+                    reply(id, offlineReader().annotate(payload), null);
+                } catch (Exception e) {
+                    reply(id, null, "The offline translator could not finish this group of sentences. Try again.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void annotate(String id, String key, String payload) {
+            worker.execute(() -> {
+                try {
+                    reply(id, requestAnnotation(key, payload), null);
+                } catch (Exception e) {
+                    reply(id, null, e instanceof ApiException ? e.getMessage()
+                            : "Could not reach OpenAI. Check your internet connection and try again.");
+                }
+            });
+        }
+    }
+
+
+    private synchronized OfflineReader offlineReader() {
+        if (offline == null) offline = new OfflineReader(this);
+        return offline;
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (request == OPEN_DOCUMENT && importId != null) {
+            String id = importId;
+            importId = null;
+            if (uri == null) {
+                reply(id, null, null);
+                return;
+            }
+            worker.execute(() -> {
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    if (input == null) throw new IOException("Could not open the selected file.");
+                    String name = displayName(uri);
+                    JSONObject description = DocumentImport.read(this, name,
+                            getContentResolver().getType(uri), input);
+                    reply(id, description.toString(), null);
+                } catch (Exception e) {
+                    String message = e instanceof DocumentImport.ImportException
+                            ? e.getMessage() : "Could not read the selected file.";
+                    reply(id, null, message);
+                }
+            });
+        } else if (request == SAVE_DOCUMENT && exportId != null) {
+            String id = exportId;
+            byte[] contents = exportData;
+            exportId = null;
+            exportData = null;
+            if (uri == null) {
+                reply(id, null, null);
+                return;
+            }
+            worker.execute(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) throw new IOException();
+                    out.write(contents);
+                    out.flush();
+                    reply(id, "saved", null);
+                } catch (Exception e) {
+                    reply(id, null, "Android could not write the EPUB to that location.");
+                }
+            });
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) {
+                return cursor.getString(0);
+            }
+        }
+        return "Imported text";
+    }
+
+    private String requestAnnotation(String key, String payload) throws IOException {
+        URL url = new URL("https://api.openai.com/v1/chat/completions");
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(20_000);
+        connection.setReadTimeout(90_000);
+        connection.setRequestMethod("POST");
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setRequestProperty("Authorization", "Bearer " + key);
+        connection.setDoOutput(true);
+        byte[] body = payload.getBytes(StandardCharsets.UTF_8);
+        connection.setFixedLengthStreamingMode(body.length);
+        try {
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body);
+            }
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new ApiException(switch (status) {
+                    case 401, 403 -> "OpenAI rejected the API key or denied access to the model.";
+                    case 429 -> "OpenAI reported a rate or quota limit. Check API billing or retry shortly.";
+                    default -> "OpenAI returned an error (HTTP " + status + ").";
+                });
+            }
+            try (InputStream in = connection.getInputStream()) {
+                return new String(DocumentImport.readBytes(in, 2_000_000), StandardCharsets.UTF_8);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private void reply(String id, String value, String error) {
+        runOnUiThread(() -> {
+            if (web == null || isDestroyed()) return;
+            web.evaluateJavascript("window.nativeReply(" + JSONObject.quote(id) + ","
+                    + (value == null ? "null" : JSONObject.quote(value)) + ","
+                    + (error == null ? "null" : JSONObject.quote(error)) + ")", null);
+        });
+    }
+
+    @Override protected void onDestroy() {
+        worker.shutdownNow();
+        synchronized (this) {
+            if (offline != null) offline.close();
+        }
+        if (web != null) {
+            web.removeJavascriptInterface("MandarinAndroid");
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+
+    private static final class ApiException extends IOException {
+        ApiException(String message) { super(message); }
+    }
+}
