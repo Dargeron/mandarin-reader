@@ -109,7 +109,8 @@
 
   function makeRequest(rows) {
     return {
-      model: 'gpt-4.1-mini',
+      model: 'gpt-6-luna',
+      reasoning_effort: 'low',
       max_completion_tokens: 9500,
       store: false,
       messages: [
@@ -123,6 +124,18 @@
     };
   }
 
+  function makeGeminiRequest(rows) {
+    return {
+      systemInstruction: { parts: [{ text: instructions }] },
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify(rows.map(({ id, text }) => ({ id, text }))) }] }],
+      generationConfig: {
+        maxOutputTokens: 9500,
+        thinkingConfig: { thinkingLevel: 'MEDIUM' },
+        responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } }
+      }
+    };
+  }
+
   function parseReply(raw, input) {
     let rows;
     try {
@@ -132,6 +145,19 @@
 
     } catch {
       throw new ResponseError('The model returned an incomplete response.');
+    }
+    return parseRows(rows, input);
+  }
+
+  function parseGeminiReply(raw, input) {
+    let rows;
+    try {
+      const answer = JSON.parse(raw).candidates?.[0];
+      if (answer?.finishReason !== 'STOP') throw new Error();
+      const text = answer.content.parts.filter(part => !part.thought).map(part => part.text).join('');
+      rows = JSON.parse(text).rows;
+    } catch {
+      throw new ResponseError('Gemini returned an incomplete response.');
     }
     return parseRows(rows, input);
   }
@@ -177,7 +203,8 @@
     return line;
   }
 
-  const api = { prepare, batches, makeRequest, parseReply, parseRows, readingLine, ResponseError };
+  const api = { prepare, batches, makeRequest, makeGeminiRequest, parseReply, parseGeminiReply,
+    parseRows, readingLine, ResponseError };
   if (typeof module === 'object') module.exports = api;
   else root.Reader = api;
 })(globalThis);

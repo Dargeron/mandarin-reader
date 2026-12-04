@@ -34,19 +34,36 @@
         <span id="source-count">0 characters</span>
         <span id="source-file">TXT, EPUB, or text-based PDF</span>
       </div>
-      <label for="mode">Translation mode</label>
-      <select id="mode">
-        <option value="offline">On-device translation</option>
-        <option value="cloud">Contextual translation with OpenAI</option>
-      </select>
+      <fieldset id="mode" class="mode-picker">
+        <legend>Translation mode</legend>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="gemini">
+          <span><strong>Free online · Gemini</strong><small>Context-aware pinyin, glosses, and English</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="luna">
+          <span><strong>OpenAI · GPT‑6 Luna</strong><small>Use eligible ChatGPT subscription credits</small></span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="offline" checked>
+          <span><strong>Offline · On this device</strong><small>Free after a one-time model download</small></span>
+        </label>
+      </fieldset>
       <div id="offline-settings" class="mode-details">
-        <p>Free. Download the Chinese translation model once, then convert without internet. Glosses use CC-CEDICT.</p>
         <button id="prepare-offline" class="quiet" type="button">Download offline model</button>
       </div>
-      <div id="cloud-settings" class="mode-details" hidden>
-        <label class="sr-only" for="key">OpenAI API key</label>
-        <input id="key" type="password" placeholder="OpenAI API key" autocomplete="off" spellcheck="false">
-        <p>Selected text is sent to OpenAI. API billing applies. The key is kept only for this session.</p>
+      <div id="gemini-settings" class="mode-details" hidden>
+        <label for="gemini-key">Google AI Studio API key</label>
+        <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="gemini-note">
+        <p id="gemini-note">Use a Free Tier project with billing off to avoid charges. Quotas apply. Google may use submitted text to improve its services.</p>
+        <button id="get-gemini-key" class="quiet" type="button">Open Google AI Studio</button>
+      </div>
+      <div id="luna-settings" class="mode-details" hidden>
+        <label for="luna-key">OpenAI API key</label>
+        <input id="luna-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="luna-note">
+        <p id="luna-note">Use a key from your linked API organization. Included credits cover usage while available. Standard API billing applies on a paid API account.</p>
+        <button id="openai-credits" class="quiet" type="button">Set up subscription credits</button>
+        <button id="get-luna-key" class="quiet" type="button">Open API keys</button>
       </div>
       <div class="convert-actions">
         <button id="convert" class="primary" type="button">Convert text</button>

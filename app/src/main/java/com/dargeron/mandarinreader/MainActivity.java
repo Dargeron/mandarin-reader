@@ -136,12 +136,42 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void annotate(String id, String key, String payload) {
+            annotateOnline(id, key, payload, false);
+        }
+
+        @JavascriptInterface public void annotateGemini(String id, String key, String payload) {
+            annotateOnline(id, key, payload, true);
+        }
+
+        private void annotateOnline(String id, String key, String payload, boolean gemini) {
             worker.execute(() -> {
                 try {
-                    reply(id, requestAnnotation(key, payload), null);
+                    reply(id, requestAnnotation(key, payload, gemini), null);
                 } catch (Exception e) {
+                    String provider = gemini ? "Gemini" : "OpenAI";
                     reply(id, null, e instanceof ApiException ? e.getMessage()
-                            : "Could not reach OpenAI. Check your internet connection and try again.");
+                            : "Could not reach " + provider + ". Check your internet connection and try again.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void openSetup(String id, String page) {
+            String address = switch (page) {
+                case "get-gemini-key" -> "https://aistudio.google.com/apikey";
+                case "openai-credits" -> "https://developers.openai.com/api/docs/guides/chatgpt-api-credits";
+                case "get-luna-key" -> "https://platform.openai.com/api-keys";
+                default -> null;
+            };
+            if (address == null) {
+                reply(id, null, "Setup page unavailable.");
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+                    reply(id, "opened", null);
+                } catch (ActivityNotFoundException e) {
+                    reply(id, null, "Android could not open the setup page.");
                 }
             });
         }
@@ -208,15 +238,18 @@ public final class MainActivity extends Activity {
         return "Imported text";
     }
 
-    private String requestAnnotation(String key, String payload) throws IOException {
-        URL url = new URL("https://api.openai.com/v1/chat/completions");
+    private String requestAnnotation(String key, String payload, boolean gemini) throws IOException {
+        URL url = new URL(gemini
+                ? "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+                : "https://api.openai.com/v1/chat/completions");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(90_000);
         connection.setRequestMethod("POST");
         connection.setRequestProperty("Content-Type", "application/json");
-        connection.setRequestProperty("Authorization", "Bearer " + key);
+        if (gemini) connection.setRequestProperty("x-goog-api-key", key);
+        else connection.setRequestProperty("Authorization", "Bearer " + key);
         connection.setDoOutput(true);
         byte[] body = payload.getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(body.length);
@@ -226,11 +259,7 @@ public final class MainActivity extends Activity {
             }
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                throw new ApiException(switch (status) {
-                    case 401, 403 -> "OpenAI rejected the API key or denied access to the model.";
-                    case 429 -> "OpenAI reported a rate or quota limit. Check API billing or retry shortly.";
-                    default -> "OpenAI returned an error (HTTP " + status + ").";
-                });
+                throw new ApiException(annotationError(status, gemini));
             }
             try (InputStream in = connection.getInputStream()) {
                 return new String(DocumentImport.readBytes(in, 2_000_000), StandardCharsets.UTF_8);
@@ -238,6 +267,20 @@ public final class MainActivity extends Activity {
         } finally {
             connection.disconnect();
         }
+    }
+
+    private String annotationError(int status, boolean gemini) {
+        String provider = gemini ? "Gemini" : "OpenAI";
+        return switch (status) {
+            case 400 -> provider + " rejected the request (HTTP 400). Check the API key and project settings.";
+            case 401, 403 -> provider + " rejected the API key or denied access to the model.";
+            case 404 -> provider + " did not make this model available to your project.";
+            case 429 -> gemini
+                    ? "Gemini reached a project rate or quota limit. Check AI Studio or resume when the quota resets."
+                    : "OpenAI reached a rate or quota limit. Check your API credits or try again shortly.";
+            case 503 -> provider + " is temporarily unavailable. Try resuming in a moment.";
+            default -> provider + " returned an error (HTTP " + status + ").";
+        };
     }
 
     private void reply(String id, String value, String error) {

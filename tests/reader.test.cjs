@@ -44,6 +44,33 @@ test('rejects dropped sentences or altered Chinese in model replies', () => {
     Reader.ResponseError);
 });
 
+test('sends the same passages and structured output schema to both online models', () => {
+  const batch = input.slice(0, 2);
+  const luna = Reader.makeRequest(batch);
+  const gemini = Reader.makeGeminiRequest(batch);
+  assert.equal(luna.model, 'gpt-6-luna');
+  assert.equal(luna.store, false);
+  assert.equal(gemini.systemInstruction.parts[0].text, luna.messages[0].content);
+  assert.deepEqual(JSON.parse(gemini.contents[0].parts[0].text), JSON.parse(luna.messages[1].content));
+  assert.equal(gemini.generationConfig.responseFormat.text.mimeType, 'APPLICATION_JSON');
+  assert.deepEqual(gemini.generationConfig.responseFormat.text.schema, luna.response_format.json_schema.schema);
+});
+
+test('reads Gemini JSON parts, rejects truncated replies, and uses the original-text check', () => {
+  const row = { id: 1, tokens: firstTokens, english: 'Let’s eat dumplings!' };
+  const wire = (value, finishReason = 'STOP') => {
+    const text = JSON.stringify({ rows: value });
+    return JSON.stringify({ candidates: [{ finishReason, content: { parts: [
+      { thought: true, text: 'Thinking…' }, { text: text.slice(0, 15) }, { text: text.slice(15) }
+    ] } }] });
+  };
+  const batch = input.slice(0, 1);
+  assert.equal(Reader.parseGeminiReply(wire([row]), batch)[0].english, row.english);
+  assert.throws(() => Reader.parseGeminiReply(wire([row], 'MAX_TOKENS'), batch), Reader.ResponseError);
+  assert.throws(() => Reader.parseGeminiReply(wire([{ ...row, tokens: firstTokens.slice(1) }]), batch),
+    Reader.ResponseError);
+});
+
 test('exports an EPUB with ordered sections, correct ZIP structure, and all three lines', () => {
   const rows = [
     { ...input[0], tokens: firstTokens, english: 'Let’s eat dumplings!' },
