@@ -7,8 +7,11 @@ Each passage contains tone-marked pinyin, pinyin with short English glosses in b
 ## Translation modes
 
 - **On-device translation** is the default. Download the Chinese translation model once in the app, then translate offline without an account or API key. The one-time download needs access to Google’s model servers. English sentences use Google ML Kit. Pinyin and individual glosses use the bundled CC-CEDICT dictionary and local rules. Ambiguous words, proper names, and segmentation can be imperfect.
-- **Contextual translation with OpenAI** is optional. It needs internet access and an OpenAI API key with API billing enabled. It sends the selected passages to OpenAI for context-sensitive readings, glosses, and translations. The key is held only for the current app session. A ChatGPT subscription is independent of API access.
+- **Free online · Gemini** uses Gemini 3.8 Flash for context-sensitive pinyin, glosses, and English translations. Create a [Google AI Studio API key](https://aistudio.google.com/apikey) in a Free Tier project with billing disabled. The free quota is set per project, and conversions can be resumed after a quota limit. Google may use submitted text to improve its services under the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+- **OpenAI · GPT‑6 Luna** uses GPT‑6 Luna for the same three study lines. If your ChatGPT subscription includes [API credits](https://developers.openai.com/api/docs/guides/chatgpt-api-credits), use an API key from the linked organization. The API meters usage against those credits, so you do not have to buy credits separately while they are available. Standard API billing applies if you use a paid API account. No ChatGPT login is required in Mandarin Reader.
 - **Try a sample** previews the three-line layout and exports an EPUB without any setup.
+
+Online modes send selected passages to the chosen provider and keep API keys only for the current app session.
 
 ## Build the APK
 
