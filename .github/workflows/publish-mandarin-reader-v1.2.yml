@@ -1,0 +1,42 @@
+name: Publish Mandarin Reader v1.2
+on:
+  push:
+    branches: [publish-mandarin-reader-v1.2]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'Dargeron/mandarin-reader' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the tested Android build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/Dargeron/mandarin-reader/actions/artifacts/16256244070/zip > verified-build.zip
+          printf '%s  %s\n' '8f0afb2d721c0e00865db475f053d2ecd6c46db7493e0561ecf6bd058e5a928b' 'verified-build.zip' | sha256sum --check
+          unzip -p verified-build.zip Mandarin-Reader.apk > Mandarin-Reader.apk
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify Mandarin-Reader.apk
+          sha256sum Mandarin-Reader.apk > apk.sha256
+      - name: Publish the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          Mandarin Reader 1.2 imports Mandarin SRT subtitles and exports three synchronized tracks: tone-marked pinyin, pinyin with word-by-word English glosses, and English.
+
+          All three tracks preserve the original cue numbers, timestamps, and order. To make them, import an SRT, choose Offline, Gemini, or Luna, and tap **Translate subtitles**, then **Save 3 SRTs**.
+
+          Download **Mandarin-Reader.apk** below to install on Android.
+          NOTES
+          gh release create v1.2 Mandarin-Reader.apk --repo Dargeron/mandarin-reader \
+            --target c56ec9bf79f528d95e5dc7b0ad596931d5181d98 \
+            --title 'Mandarin Reader 1.2' --notes-file release-notes.md --latest
+          gh release view v1.2 --repo Dargeron/mandarin-reader --json url,isDraft,tagName,assets
