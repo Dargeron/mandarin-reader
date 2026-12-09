@@ -68,19 +68,33 @@ function setStatus(text, error = false) {
 }
 
 function updateCount() {
+  const subtitles = documentImport?.subtitles;
+  if (subtitles) {
+    const count = subtitles.cues.length;
+    elements['source-count'].textContent = count.toLocaleString() + (count === 1 ? ' cue' : ' cues');
+    return;
+  }
   const length = Array.from(elements.source.value).length;
   elements['source-count'].textContent = length.toLocaleString() + (length === 1 ? ' character' : ' characters');
 }
 
 function updateButtons() {
-  for (const id of ['source', 'import', 'chapters', 'sample', 'mode', 'convert', 'prepare-offline']) {
+  const subtitleMode = Boolean(documentImport?.subtitles);
+  for (const id of ['source', 'import', 'chapters', 'sample', 'mode', 'convert', 'prepare-offline',
+    'gemini-key', 'luna-key', 'get-gemini-key', 'openai-credits', 'get-luna-key']) {
     elements[id].disabled = busy || (id === 'prepare-offline' && offlineReady);
   }
-  elements.save.disabled = busy || !currentJob?.rows.length;
+  elements.save.disabled = busy || !currentJob?.rows.length || (subtitleMode && currentJob.todo.length > 0);
   elements.stop.disabled = stopping;
   elements.convert.textContent = currentJob?.rows.length && currentJob.todo.length
-    ? 'Resume conversion' : 'Convert text';
-  elements.save.textContent = currentJob?.todo.length ? 'Save partial EPUB' : 'Save EPUB';
+    ? 'Resume conversion' : subtitleMode ? 'Translate subtitles' : 'Convert text';
+  elements.save.textContent = subtitleMode ? 'Save 3 SRTs'
+    : currentJob?.todo.length ? 'Save partial EPUB' : 'Save EPUB';
+}
+
+function updateSourceType(subtitleMode) {
+  elements.source.readOnly = subtitleMode;
+  elements['title-label'].textContent = subtitleMode ? 'Subtitle filename' : 'EPUB title';
 }
 
 function activeSections() {
@@ -119,7 +133,23 @@ async function openDocument() {
       return;
     }
     const file = JSON.parse(result);
+    if (typeof file.subtitle === 'string') {
+      const subtitles = Subtitles.prepare(file.subtitle);
+      if (!subtitles.rows.length) throw new Error('No Mandarin text was found in the subtitles.');
+      documentImport = { subtitles };
+      updateSourceType(true);
+      elements.title.value = file.title;
+      elements.chapters.replaceChildren();
+      elements['chapters-field'].hidden = true;
+      elements['source-file'].textContent = 'Imported SRT';
+      elements.source.value = file.subtitle;
+      resetOutput();
+      updateCount();
+      setStatus('SRT imported. Choose a translation mode to continue.');
+      return;
+    }
     documentImport = { ...file, fullText: file.sections.map(section => section.text).join('\n\n') };
+    updateSourceType(false);
     elements.title.value = file.title;
     elements.chapters.replaceChildren(new Option('All sections', 'all'));
     file.sections.forEach((section, index) => elements.chapters.add(new Option(section.title, String(index))));
@@ -137,6 +167,7 @@ async function openDocument() {
 
 function showSample() {
   documentImport = undefined;
+  updateSourceType(false);
   elements['chapters-field'].hidden = true;
   elements.chapters.replaceChildren();
   elements['source-file'].textContent = 'Sample text';
@@ -183,16 +214,18 @@ async function downloadModel() {
 }
 
 async function convert() {
-  const mode = elements.mode.value;
-  const key = elements.key.value.trim();
-  if (mode === 'cloud' && !key) {
-    setStatus('Enter an OpenAI API key or choose on-device translation.', true);
-    elements.key.focus();
+  const mode = elements.mode.querySelector('input:checked').value;
+  const keyField = elements[`${mode}-key`];
+  const key = keyField?.value.trim();
+  if (keyField && !key) {
+    setStatus(`Enter your ${mode === 'gemini' ? 'Google AI Studio' : 'OpenAI'} API key.`, true);
+    keyField.focus();
     return;
   }
 
-  const sections = activeSections();
-  const source = Reader.prepare(sections);
+  const subtitles = documentImport?.subtitles;
+  const sections = subtitles ? [] : activeSections();
+  const source = subtitles ? subtitles.rows : Reader.prepare(sections);
   if (!source.length) {
     setStatus('Paste or import some Mandarin text first.', true);
     elements.source.focus();
@@ -200,7 +233,7 @@ async function convert() {
   }
 
   if (!currentJob || currentJob.mode !== mode || !currentJob.todo.length) {
-    currentJob = { sections, source, mode, rows: [], todo: Reader.batches(source) };
+    currentJob = { sections, source, mode, subtitles, rows: [], todo: Reader.batches(source) };
     visible = 24;
     render();
   }
@@ -224,22 +257,30 @@ async function convert() {
         if (mode === 'offline') {
           const response = await native('annotateOffline', JSON.stringify(batch.map(({ id, text }) => ({ id, text }))));
           converted = Reader.parseRows(JSON.parse(response).rows, batch);
+        } else if (mode === 'gemini') {
+          const response = await native('annotateGemini', key, JSON.stringify(Reader.makeGeminiRequest(batch, Boolean(subtitles))));
+          converted = Reader.parseGeminiReply(response, batch);
         } else {
-          const response = await native('annotate', key, JSON.stringify(Reader.makeRequest(batch)));
+          const response = await native('annotate', key, JSON.stringify(Reader.makeRequest(batch, Boolean(subtitles))));
           converted = Reader.parseReply(response, batch);
         }
         job.todo.shift();
         job.rows.push(...converted);
       } catch (error) {
-        if (!(error instanceof Reader.ResponseError) || batch.length < 2 || mode !== 'cloud') throw error;
+        if (!(error instanceof Reader.ResponseError) || batch.length < 2 || mode === 'offline') throw error;
         const middle = Math.ceil(batch.length / 2);
         job.todo.splice(0, 1, batch.slice(0, middle), batch.slice(middle));
       }
       elements.progress.value = job.rows.length;
       if (job.rows.length <= visible + 14) render();
     }
-    setStatus(job.todo.length ? 'Paused. Resume here or save the completed passages.'
-      : job.rows.length.toLocaleString() + (job.rows.length === 1 ? ' passage ready.' : ' passages ready.'));
+    if (job.todo.length) {
+      setStatus(subtitles ? 'Paused. Resume to finish translating the subtitles.'
+        : 'Paused. Resume here or save the completed passages.');
+    } else {
+      setStatus(subtitles ? 'All three subtitle files are ready to save.'
+        : job.rows.length.toLocaleString() + (job.rows.length === 1 ? ' passage ready.' : ' passages ready.'));
+    }
   } catch (error) {
     setStatus(error.message || 'Conversion could not finish.', true);
   } finally {
@@ -284,13 +325,22 @@ function render() {
   updateButtons();
 }
 
-async function saveEpub() {
+async function saveOutput() {
   if (!currentJob?.rows.length) return;
   busy = true;
   updateButtons();
   const title = elements.title.value.trim() || 'Mandarin Reader';
-  const filename = title.replace(/[\\/:*?"<>|\x00-\x1f]/gu, '_').slice(0, 100) + '.epub';
+  const name = title.replace(/[\\/:*?"<>|\x00-\x1f]/gu, '_');
   try {
+    if (currentJob.subtitles) {
+      const base = name.slice(0, 75).replace(/[\uD800-\uDBFF]$/u, '');
+      const files = Subtitles.create(base, currentJob.subtitles, currentJob.rows);
+      setStatus('Choose a folder for the 3 SRT files.');
+      const saved = await native('saveSubtitles', JSON.stringify(files));
+      setStatus(saved ? 'Saved all 3 SRT files.' : 'All three subtitle files are ready to save.');
+      return;
+    }
+    const filename = name.slice(0, 100) + '.epub';
     const bytes = Epub.create(title, currentJob.sections, currentJob.rows, elements['show-original'].checked,
       Reader.readingLine, currentJob.mode === 'offline');
     if (android) {
@@ -309,7 +359,7 @@ async function saveEpub() {
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     }
   } catch (error) {
-    setStatus(error.message || 'EPUB export failed.', true);
+    setStatus(error.message || 'Export failed.', true);
   } finally {
     busy = false;
     updateButtons();
@@ -320,12 +370,20 @@ elements.import.addEventListener('click', openDocument);
 elements.chapters.addEventListener('change', replaceSource);
 elements.sample.addEventListener('click', showSample);
 elements.source.addEventListener('input', () => { resetOutput(); updateCount(); });
+function showModeSettings() {
+  const mode = elements.mode.querySelector('input:checked').value;
+  for (const option of ['offline', 'gemini', 'luna']) elements[`${option}-settings`].hidden = option !== mode;
+}
+showModeSettings();
 elements.mode.addEventListener('change', () => {
-  const cloud = elements.mode.value === 'cloud';
-  elements['cloud-settings'].hidden = !cloud;
-  elements['offline-settings'].hidden = cloud;
+  showModeSettings();
   if (currentJob?.mode !== 'demo') resetOutput();
 });
+for (const id of ['get-gemini-key', 'openai-credits', 'get-luna-key']) {
+  elements[id].addEventListener('click', () => {
+    native('openSetup', id).catch(error => setStatus(error.message, true));
+  });
+}
 elements['prepare-offline'].addEventListener('click', downloadModel);
 elements.convert.addEventListener('click', convert);
 elements.stop.addEventListener('click', () => {
@@ -335,4 +393,4 @@ elements.stop.addEventListener('click', () => {
 });
 elements['show-original'].addEventListener('change', render);
 elements.more.addEventListener('click', () => { visible += 48; render(); });
-elements.save.addEventListener('click', saveEpub);
+elements.save.addEventListener('click', saveOutput);

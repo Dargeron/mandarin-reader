@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.View;
@@ -17,6 +18,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
@@ -25,6 +27,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,12 +35,16 @@ public final class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/index.html";
     private static final int OPEN_DOCUMENT = 101;
     private static final int SAVE_DOCUMENT = 102;
+    private static final int SAVE_SUBTITLES = 103;
+    private static final String SUBRIP_MIME = "application/x-subrip";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView web;
     private OfflineReader offline;
     private String importId;
     private String exportId;
     private byte[] exportData;
+    private String subtitleExportId;
+    private String subtitleExportData;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -85,7 +92,7 @@ public final class MainActivity extends Activity {
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .putExtra(Intent.EXTRA_MIME_TYPES,
                                 new String[]{"text/plain", "application/epub+zip", "application/pdf",
-                                        "application/octet-stream"});
+                                        SUBRIP_MIME, "text/srt", "application/octet-stream"});
                 try {
                     importId = id;
                     startActivityForResult(intent, OPEN_DOCUMENT);
@@ -113,6 +120,22 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void saveSubtitles(String id, String contents) {
+            runOnUiThread(() -> {
+                try {
+                    subtitleExportId = id;
+                    subtitleExportData = contents;
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    startActivityForResult(intent, SAVE_SUBTITLES);
+                } catch (ActivityNotFoundException e) {
+                    subtitleExportId = null;
+                    subtitleExportData = null;
+                    reply(id, null, "Android’s folder picker is unavailable.");
+                }
+            });
+        }
+
 
         @JavascriptInterface public void prepareOffline(String id) {
             worker.execute(() -> {
@@ -136,12 +159,42 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void annotate(String id, String key, String payload) {
+            annotateOnline(id, key, payload, false);
+        }
+
+        @JavascriptInterface public void annotateGemini(String id, String key, String payload) {
+            annotateOnline(id, key, payload, true);
+        }
+
+        private void annotateOnline(String id, String key, String payload, boolean gemini) {
             worker.execute(() -> {
                 try {
-                    reply(id, requestAnnotation(key, payload), null);
+                    reply(id, requestAnnotation(key, payload, gemini), null);
                 } catch (Exception e) {
+                    String provider = gemini ? "Gemini" : "OpenAI";
                     reply(id, null, e instanceof ApiException ? e.getMessage()
-                            : "Could not reach OpenAI. Check your internet connection and try again.");
+                            : "Could not reach " + provider + ". Check your internet connection and try again.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void openSetup(String id, String page) {
+            String address = switch (page) {
+                case "get-gemini-key" -> "https://aistudio.google.com/apikey";
+                case "openai-credits" -> "https://developers.openai.com/api/docs/guides/chatgpt-api-credits";
+                case "get-luna-key" -> "https://platform.openai.com/api-keys";
+                default -> null;
+            };
+            if (address == null) {
+                reply(id, null, "Setup page unavailable.");
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(address)));
+                    reply(id, "opened", null);
+                } catch (ActivityNotFoundException e) {
+                    reply(id, null, "Android could not open the setup page.");
                 }
             });
         }
@@ -195,6 +248,51 @@ public final class MainActivity extends Activity {
                     reply(id, null, "Android could not write the EPUB to that location.");
                 }
             });
+        } else if (request == SAVE_SUBTITLES && subtitleExportId != null) {
+            String id = subtitleExportId;
+            String contents = subtitleExportData;
+            subtitleExportId = null;
+            subtitleExportData = null;
+            if (uri == null) {
+                reply(id, null, null);
+                return;
+            }
+            worker.execute(() -> writeSubtitles(id, uri, contents));
+        }
+    }
+
+    private void writeSubtitles(String id, Uri tree, String contents) {
+        ArrayList<Uri> created = new ArrayList<>();
+        try {
+            JSONArray files = new JSONArray(contents);
+            if (files.length() != 3) throw new IOException("Expected three subtitle files");
+            Uri folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject file = files.getJSONObject(i);
+                String name = file.getString("name");
+                if (!name.endsWith(".srt") || name.contains("/") || name.contains("\\")) {
+                    throw new IOException("Invalid subtitle filename");
+                }
+                Uri document = DocumentsContract.createDocument(getContentResolver(), folder, SUBRIP_MIME, name);
+                if (document == null) throw new IOException("Could not create " + name);
+                created.add(document);
+                try (OutputStream out = getContentResolver().openOutputStream(document, "wt")) {
+                    if (out == null) throw new IOException("Could not open " + name);
+                    out.write(file.getString("text").getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            reply(id, "saved", null);
+        } catch (Exception e) {
+            boolean cleaned = true;
+            for (Uri document : created) {
+                try {
+                    cleaned &= DocumentsContract.deleteDocument(getContentResolver(), document);
+                } catch (Exception cleanupError) {
+                    cleaned = false;
+                }
+            }
+            reply(id, null, cleaned ? "Could not save the subtitles. Try a different folder."
+                    : "Could not save all three subtitles. Check the folder for partial files before retrying.");
         }
     }
 
@@ -208,15 +306,18 @@ public final class MainActivity extends Activity {
         return "Imported text";
     }
 
-    private String requestAnnotation(String key, String payload) throws IOException {
-        URL url = new URL("https://api.openai.com/v1/chat/completions");
+    private String requestAnnotation(String key, String payload, boolean gemini) throws IOException {
+        URL url = new URL(gemini
+                ? "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+                : "https://api.openai.com/v1/chat/completions");
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(20_000);
         connection.setReadTimeout(90_000);
         connection.setRequestMethod("POST");
         connection.setRequestProperty("Content-Type", "application/json");
-        connection.setRequestProperty("Authorization", "Bearer " + key);
+        if (gemini) connection.setRequestProperty("x-goog-api-key", key);
+        else connection.setRequestProperty("Authorization", "Bearer " + key);
         connection.setDoOutput(true);
         byte[] body = payload.getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(body.length);
@@ -226,11 +327,7 @@ public final class MainActivity extends Activity {
             }
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                throw new ApiException(switch (status) {
-                    case 401, 403 -> "OpenAI rejected the API key or denied access to the model.";
-                    case 429 -> "OpenAI reported a rate or quota limit. Check API billing or retry shortly.";
-                    default -> "OpenAI returned an error (HTTP " + status + ").";
-                });
+                throw new ApiException(annotationError(status, gemini));
             }
             try (InputStream in = connection.getInputStream()) {
                 return new String(DocumentImport.readBytes(in, 2_000_000), StandardCharsets.UTF_8);
@@ -238,6 +335,20 @@ public final class MainActivity extends Activity {
         } finally {
             connection.disconnect();
         }
+    }
+
+    private String annotationError(int status, boolean gemini) {
+        String provider = gemini ? "Gemini" : "OpenAI";
+        return switch (status) {
+            case 400 -> provider + " rejected the request (HTTP 400). Check the API key and project settings.";
+            case 401, 403 -> provider + " rejected the API key or denied access to the model.";
+            case 404 -> provider + " did not make this model available to your project.";
+            case 429 -> gemini
+                    ? "Gemini reached a project rate or quota limit. Check AI Studio or resume when the quota resets."
+                    : "OpenAI reached a rate or quota limit. Check your API credits or try again shortly.";
+            case 503 -> provider + " is temporarily unavailable. Try resuming in a moment.";
+            default -> provider + " returned an error (HTTP " + status + ").";
+        };
     }
 
     private void reply(String id, String value, String error) {

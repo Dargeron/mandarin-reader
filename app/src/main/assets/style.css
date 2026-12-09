@@ -47,7 +47,7 @@ h2 { font-family: Georgia, serif; font-size: clamp(1.2rem, 4.7vw, 1.6rem); line-
 main { display: grid; gap: 1rem; align-items: start; }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(.9rem, 4vw, 1.5rem); min-width: 0; }
 .section-heading { justify-content: space-between; margin-bottom: 1rem; }
-label:not(.check) { display: block; margin: .8rem 0 .3rem; font-weight: 650; font-size: .875rem; }
+label:not(.check, .mode-option) { display: block; margin: .8rem 0 .3rem; font-weight: 650; font-size: .875rem; }
 button, textarea, input, select { font: inherit; }
 button { border-radius: .55rem; border: 1px solid transparent; min-height: 2.75rem; padding: .47rem .72rem; cursor: pointer; white-space: nowrap; font-size: .875rem; font-weight: 660; }
 button:disabled { opacity: .48; cursor: default; }
@@ -69,7 +69,19 @@ input[type="checkbox"] { accent-color: var(--accent); width: 1rem; height: 1rem;
 .mode-details p, .status, .reading-toolbar, .empty { color: var(--muted); font-size: .875rem; }
 .mode-details p { margin: .45rem 0; }
 .mode-details button { margin: 0 0 .25rem -.5rem; }
-#cloud-settings { margin-top: .6rem; }
+.mode-picker { border: 0; padding: 0; min-inline-size: 0; margin: 1.1rem 0 .45rem; }
+.mode-picker legend { padding: 0; font-weight: 650; font-size: .875rem; margin-bottom: .4rem; }
+.mode-option {
+  display: flex; align-items: center; gap: .65rem; min-height: 3rem; margin-bottom: .35rem;
+  padding: .45rem .65rem; border: 1px solid var(--line); border-radius: .55rem; cursor: pointer;
+}
+.mode-option:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+.mode-option input { margin: 0; accent-color: var(--accent); flex: none; }
+.mode-option strong, .mode-option small { display: block; }
+.mode-option strong { font-size: .875rem; }
+.mode-option small { color: var(--muted); font-size: .75rem; }
+.mode-picker:disabled .mode-option { cursor: default; }
+.mode-details button + button { margin-left: .1rem; }
 .convert-actions { flex-wrap: wrap; margin-top: .6rem; }
 progress { display: block; width: 100%; margin-top: .7rem; accent-color: var(--accent); }
 .status { margin: .5rem 0 0; }

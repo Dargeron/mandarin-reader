@@ -47,6 +47,7 @@
     'Set gloss to the empty string for punctuation, generic measure words, aspect markers, and structural or sentence-final particles (such as 了, 的, 地, 得, 吗, 呢, 吧 when used as particles). Gloss those same characters if they have a lexical meaning here.',
     'Set english to a fluent, accurate translation of the whole passage. Translate dialogue as dialogue and retain the original tone.'
   ].join(' ');
+  const subtitleInstructions = instructions + ' These passages are consecutive subtitle cues. Use neighboring cues to understand the dialogue. Keep every translation within its own cue so it can play at the original time.';
 
   class ResponseError extends Error {}
 
@@ -65,6 +66,11 @@
   }
 
   function pushPassage(result, passage) {
+    result.push(...splitLongPassage(passage).filter(part => han.test(part)));
+  }
+
+  function splitLongPassage(passage) {
+    const parts = [];
     let remaining = passage.trim();
     // Exceptionally long unpunctuated passages still have to fit in one API response.
     while (remaining.length > 380) {
@@ -74,10 +80,11 @@
       let end = punctuationAt >= 140 ? punctuationAt + 1 : segment.length;
       if (/[\uD800-\uDBFF]/u.test(remaining[end - 1])) end--;
       const part = remaining.slice(0, end).trim();
-      if (han.test(part)) result.push(part);
+      if (part) parts.push(part);
       remaining = remaining.slice(end).trim();
     }
-    if (han.test(remaining)) result.push(remaining);
+    if (remaining) parts.push(remaining);
+    return parts;
   }
 
   function prepare(sections) {
@@ -107,18 +114,31 @@
     return result;
   }
 
-  function makeRequest(rows) {
+  function makeRequest(rows, subtitles = false) {
     return {
-      model: 'gpt-4.1-mini',
+      model: 'gpt-6-luna',
+      reasoning_effort: 'low',
       max_completion_tokens: 9500,
       store: false,
       messages: [
-        { role: 'system', content: instructions },
+        { role: 'system', content: subtitles ? subtitleInstructions : instructions },
         { role: 'user', content: JSON.stringify(rows.map(({ id, text }) => ({ id, text }))) }
       ],
       response_format: {
         type: 'json_schema',
         json_schema: { name: 'mandarin_reader', strict: true, schema }
+      }
+    };
+  }
+
+  function makeGeminiRequest(rows, subtitles = false) {
+    return {
+      systemInstruction: { parts: [{ text: subtitles ? subtitleInstructions : instructions }] },
+      contents: [{ role: 'user', parts: [{ text: JSON.stringify(rows.map(({ id, text }) => ({ id, text }))) }] }],
+      generationConfig: {
+        maxOutputTokens: 9500,
+        thinkingConfig: { thinkingLevel: 'MEDIUM' },
+        responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } }
       }
     };
   }
@@ -132,6 +152,19 @@
 
     } catch {
       throw new ResponseError('The model returned an incomplete response.');
+    }
+    return parseRows(rows, input);
+  }
+
+  function parseGeminiReply(raw, input) {
+    let rows;
+    try {
+      const answer = JSON.parse(raw).candidates?.[0];
+      if (answer?.finishReason !== 'STOP') throw new Error();
+      const text = answer.content.parts.filter(part => !part.thought).map(part => part.text).join('');
+      rows = JSON.parse(text).rows;
+    } catch {
+      throw new ResponseError('Gemini returned an incomplete response.');
     }
     return parseRows(rows, input);
   }
@@ -177,7 +210,8 @@
     return line;
   }
 
-  const api = { prepare, batches, makeRequest, parseReply, parseRows, readingLine, ResponseError };
+  const api = { prepare, splitLongPassage, batches, makeRequest, makeGeminiRequest, parseReply, parseGeminiReply,
+    parseRows, readingLine, ResponseError };
   if (typeof module === 'object') module.exports = api;
   else root.Reader = api;
 })(globalThis);
