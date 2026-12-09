@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.View;
@@ -17,6 +18,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
@@ -25,6 +27,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,12 +35,16 @@ public final class MainActivity extends Activity {
     private static final String HOME = "file:///android_asset/index.html";
     private static final int OPEN_DOCUMENT = 101;
     private static final int SAVE_DOCUMENT = 102;
+    private static final int SAVE_SUBTITLES = 103;
+    private static final String SUBRIP_MIME = "application/x-subrip";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView web;
     private OfflineReader offline;
     private String importId;
     private String exportId;
     private byte[] exportData;
+    private String subtitleExportId;
+    private String subtitleExportData;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -85,7 +92,7 @@ public final class MainActivity extends Activity {
                         .addCategory(Intent.CATEGORY_OPENABLE)
                         .putExtra(Intent.EXTRA_MIME_TYPES,
                                 new String[]{"text/plain", "application/epub+zip", "application/pdf",
-                                        "application/octet-stream"});
+                                        SUBRIP_MIME, "text/srt", "application/octet-stream"});
                 try {
                     importId = id;
                     startActivityForResult(intent, OPEN_DOCUMENT);
@@ -109,6 +116,22 @@ public final class MainActivity extends Activity {
                     exportData = null;
                     exportId = null;
                     reply(id, null, "Android could not open a destination for the EPUB.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void saveSubtitles(String id, String contents) {
+            runOnUiThread(() -> {
+                try {
+                    subtitleExportId = id;
+                    subtitleExportData = contents;
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    startActivityForResult(intent, SAVE_SUBTITLES);
+                } catch (ActivityNotFoundException e) {
+                    subtitleExportId = null;
+                    subtitleExportData = null;
+                    reply(id, null, "Android’s folder picker is unavailable.");
                 }
             });
         }
@@ -225,6 +248,51 @@ public final class MainActivity extends Activity {
                     reply(id, null, "Android could not write the EPUB to that location.");
                 }
             });
+        } else if (request == SAVE_SUBTITLES && subtitleExportId != null) {
+            String id = subtitleExportId;
+            String contents = subtitleExportData;
+            subtitleExportId = null;
+            subtitleExportData = null;
+            if (uri == null) {
+                reply(id, null, null);
+                return;
+            }
+            worker.execute(() -> writeSubtitles(id, uri, contents));
+        }
+    }
+
+    private void writeSubtitles(String id, Uri tree, String contents) {
+        ArrayList<Uri> created = new ArrayList<>();
+        try {
+            JSONArray files = new JSONArray(contents);
+            if (files.length() != 3) throw new IOException("Expected three subtitle files");
+            Uri folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+            for (int i = 0; i < files.length(); i++) {
+                JSONObject file = files.getJSONObject(i);
+                String name = file.getString("name");
+                if (!name.endsWith(".srt") || name.contains("/") || name.contains("\\")) {
+                    throw new IOException("Invalid subtitle filename");
+                }
+                Uri document = DocumentsContract.createDocument(getContentResolver(), folder, SUBRIP_MIME, name);
+                if (document == null) throw new IOException("Could not create " + name);
+                created.add(document);
+                try (OutputStream out = getContentResolver().openOutputStream(document, "wt")) {
+                    if (out == null) throw new IOException("Could not open " + name);
+                    out.write(file.getString("text").getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            reply(id, "saved", null);
+        } catch (Exception e) {
+            boolean cleaned = true;
+            for (Uri document : created) {
+                try {
+                    cleaned &= DocumentsContract.deleteDocument(getContentResolver(), document);
+                } catch (Exception cleanupError) {
+                    cleaned = false;
+                }
+            }
+            reply(id, null, cleaned ? "Could not save the subtitles. Try a different folder."
+                    : "Could not save all three subtitles. Check the folder for partial files before retrying.");
         }
     }
 

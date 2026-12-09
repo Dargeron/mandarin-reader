@@ -19,6 +19,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -43,7 +46,10 @@ final class DocumentImport {
     static JSONObject read(Context context, String name, String mime, InputStream in)
             throws IOException, JSONException {
         String file = name.toLowerCase(Locale.ROOT);
-        String title = name.replaceFirst("(?i)\\.(txt|pdf|epub)$", "");
+        String title = name.replaceFirst("(?i)\\.(txt|pdf|epub|srt)$", "");
+        if (file.endsWith(".srt") || "application/x-subrip".equals(mime) || "text/srt".equals(mime)) {
+            return new JSONObject().put("title", title).put("subtitle", readSrt(in));
+        }
         JSONArray sections = new JSONArray();
         if (file.endsWith(".epub") || "application/epub+zip".equals(mime)) {
             String bookTitle = readEpub(sections, in);
@@ -58,7 +64,7 @@ final class DocumentImport {
             }
             addSection(sections, title, text);
         } else {
-            throw new ImportException("Choose a TXT, EPUB, or text-based PDF file.");
+            throw new ImportException("Choose a TXT, EPUB, text-based PDF, or SRT file.");
         }
         if (sections.length() == 0) {
             throw new ImportException("No selectable text was found. Scanned PDFs need OCR first.");
@@ -69,6 +75,31 @@ final class DocumentImport {
             if (length > MAX_TEXT) throw new ImportException("This file has too much text to import at once.");
         }
         return new JSONObject().put("title", title).put("sections", sections);
+    }
+
+    private static String readSrt(InputStream in) throws IOException {
+        byte[] bytes = readBytes(in, MAX_TEXT);
+        boolean utf16 = bytes.length >= 2 && ((bytes[0] == (byte) 0xfe && bytes[1] == (byte) 0xff)
+                || (bytes[0] == (byte) 0xff && bytes[1] == (byte) 0xfe));
+        String text;
+        try {
+            text = decode(bytes, utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8);
+        } catch (CharacterCodingException e) {
+            if (utf16) throw new ImportException("Save your subtitle file as UTF-8 and import it again.");
+            try {
+                text = decode(bytes, Charset.forName("GB18030"));
+            } catch (CharacterCodingException invalidChineseEncoding) {
+                throw new ImportException("Save your subtitle file as UTF-8 and import it again.");
+            }
+        }
+        if (text.indexOf('\0') >= 0) {
+            throw new ImportException("Save your subtitle file as UTF-8 and import it again.");
+        }
+        return text;
+    }
+
+    private static String decode(byte[] bytes, Charset encoding) throws CharacterCodingException {
+        return encoding.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     private static String readEpub(JSONArray sections, InputStream in)

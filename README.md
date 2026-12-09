@@ -4,6 +4,10 @@ Android 8+ app that turns Mandarin text into study EPUBs. Import a UTF-8 TXT, an
 
 Each passage contains tone-marked pinyin, pinyin with short English glosses in brackets, and a full English translation. Original Chinese is optional. EPUB export keeps chapter order when converting the original selection. Scanned PDFs require OCR before import.
 
+## Translate subtitles
+
+Import a Mandarin SRT, choose a translation mode, and tap **Translate subtitles**. Once conversion finishes, tap **Save 3 SRTs** and select a writable folder such as Documents. The three UTF-8 output files end in \`.pinyin.srt\`, \`.pinyin-gloss.srt\`, and \`.english.srt\`. Cue numbers, timestamps, order, and any cues already written in English are preserved. For converted cues, line breaks and styling can change to fit the translated text.
+
 ## Translation modes
 
 - **On-device translation** is the default. Download the Chinese translation model once in the app, then translate offline without an account or API key. The one-time download needs access to Google’s model servers. English sentences use Google ML Kit. Pinyin and individual glosses use the bundled CC-CEDICT dictionary and local rules. Ambiguous words, proper names, and segmentation can be imperfect.

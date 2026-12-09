@@ -8,6 +8,7 @@
   <title>Mandarin Reader</title>
   <link rel="stylesheet" href="style.css">
   <script src="reader.js" defer></script>
+  <script src="subtitles.js" defer></script>
   <script src="epub.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -22,7 +23,7 @@
         <h2 id="source-heading">Source text</h2>
         <button id="import" class="secondary" type="button">Import file</button>
       </div>
-      <label for="title">EPUB title</label>
+      <label for="title" id="title-label">EPUB title</label>
       <input id="title" type="text" placeholder="Mandarin Reader" maxlength="160" autocomplete="off">
       <div id="chapters-field" hidden>
         <label for="chapters">EPUB section</label>
@@ -32,7 +33,7 @@
       <textarea id="source" rows="7" placeholder="Paste Mandarin text here…" autocapitalize="off" spellcheck="false" maxlength="2000000"></textarea>
       <div class="source-meta">
         <span id="source-count">0 characters</span>
-        <span id="source-file">TXT, EPUB, or text-based PDF</span>
+        <span id="source-file">TXT, EPUB, text-based PDF, or SRT</span>
       </div>
       <fieldset id="mode" class="mode-picker">
         <legend>Translation mode</legend>
