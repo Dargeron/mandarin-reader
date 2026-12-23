@@ -1,0 +1,46 @@
+name: Publish Mandarin Reader v1.3.1
+on:
+  push:
+    branches: [publish-mandarin-reader-v1.3.1]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.repository == 'Dargeron/mandarin-reader' && github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify the tested Android build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/Dargeron/mandarin-reader/actions/artifacts/17686521471/zip > verified-build.zip
+          printf '%s  %s\n' '4e1695abc8ad13641d7333f151b28814b0fa2d32b50f358c26d04702d8881faf' 'verified-build.zip' | sha256sum --check
+          unzip -p verified-build.zip Mandarin-Reader.apk > Mandarin-Reader.apk
+          "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify Mandarin-Reader.apk
+          sha256sum Mandarin-Reader.apk > apk.sha256
+      - name: Publish the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          Mandarin Reader now remembers Gemini and OpenAI API keys separately on your Android device. Enter a key and tap **Save key** or start translating. Use **Forget key** to remove it. Anyone who can open the app can use saved keys.
+
+          Translate subtitles and books with 1, 2 or 4 simultaneous requests. Enable **Generate pinyin on this device** to use the built-in dictionary while the selected AI translates the text and word glosses.
+
+          Download **Mandarin-Reader.apk** below to install on Android.
+          NOTES
+          gh release create v1.3.1 Mandarin-Reader.apk --repo Dargeron/mandarin-reader \
+            --target f7a08a286122ec30c37d46a79b38c414d3b532fb \
+            --title 'Mandarin Reader 1.3.1' --notes-file release-notes.md --latest
+          gh release view v1.3.1 --repo Dargeron/mandarin-reader --json url,isDraft,tagName,assets
+
+          gh api repos/Dargeron/mandarin-reader/releases/tags/v1.3.1 > published.json
+          jq -e --arg digest "sha256:$(sha256sum Mandarin-Reader.apk | cut -d' ' -f1)" '.draft == false and .prerelease == false and any(.assets[]; .name == "Mandarin-Reader.apk" and .state == "uploaded" and .digest == $digest)' published.json
+          test "$(gh api repos/Dargeron/mandarin-reader/git/ref/tags/v1.3.1 --jq .object.sha)" = "f7a08a286122ec30c37d46a79b38c414d3b532fb"
