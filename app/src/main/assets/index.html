@@ -56,12 +56,18 @@
       <div id="gemini-settings" class="mode-details" hidden>
         <label for="gemini-key">Google AI Studio API key</label>
         <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="gemini-note">
+        <p id="gemini-state" role="status">Saved on this device when you translate.</p>
+        <button id="gemini-store" type="button" class="quiet" hidden>Save key</button>
+        <button id="gemini-forget" type="button" class="quiet" hidden>Forget key</button>
         <p id="gemini-note">Use a Free Tier project with billing off to avoid charges. Quotas apply. Google may use submitted text to improve its services.</p>
         <button id="get-gemini-key" class="quiet" type="button">Open Google AI Studio</button>
       </div>
       <div id="luna-settings" class="mode-details" hidden>
         <label for="luna-key">OpenAI API key</label>
         <input id="luna-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="luna-note">
+        <p id="luna-state" role="status">Saved on this device when you translate.</p>
+        <button id="luna-store" type="button" class="quiet" hidden>Save key</button>
+        <button id="luna-forget" type="button" class="quiet" hidden>Forget key</button>
         <p id="luna-note">Use a key from your linked API organization. Included credits cover usage while available. Standard API billing applies on a paid API account.</p>
         <button id="openai-credits" class="quiet" type="button">Set up subscription credits</button>
         <button id="get-luna-key" class="quiet" type="button">Open API keys</button>

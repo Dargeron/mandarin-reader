@@ -21,7 +21,7 @@ Enable **Generate pinyin on this device** to use Android word segmentation and b
 - **OpenAI · GPT‑6 Luna** uses GPT‑6 Luna for the same three study lines. If your ChatGPT subscription includes [API credits](https://developers.openai.com/api/docs/guides/chatgpt-api-credits), use an API key from the linked organization. The API meters usage against those credits, so you do not have to buy credits separately while they are available. Standard API billing applies if you use a paid API account. No ChatGPT login is required in Mandarin Reader.
 - **Try a sample** previews the three-line layout and exports an EPUB without any setup.
 
-Online modes send selected passages to the chosen provider and keep API keys only for the current app session.
+Online modes send selected passages to the chosen provider and remember each provider’s API key separately. Tap **Save key** or start a conversion to save the entered key on this device. Saving does not validate the key. A replacement overwrites the previous key. Use **Forget key** to remove it locally. Anyone who can open the app can use saved credentials. Keys are encrypted with Android Keystore and stored outside backups. Clearing app data or uninstalling removes them.
 
 ## Build the APK
 

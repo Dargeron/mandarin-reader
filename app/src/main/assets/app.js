@@ -81,6 +81,7 @@ function updateCount() {
 function updateButtons() {
   const subtitleMode = Boolean(documentImport?.subtitles);
   for (const id of ['source', 'import', 'chapters', 'sample', 'mode', 'convert', 'prepare-offline',
+    'gemini-store', 'gemini-forget', 'luna-store', 'luna-forget',
     'parallel', 'local-pinyin', 'gemini-key', 'luna-key', 'get-gemini-key', 'openai-credits', 'get-luna-key']) {
     elements[id].disabled = busy || (id === 'prepare-offline' && offlineReady);
   }
@@ -213,13 +214,53 @@ async function downloadModel() {
   }
 }
 
+const savedKeys = new Set();
+
+async function manageKey(mode, action) {
+  const field = elements[mode + '-key'];
+  const state = await native('manageKey', mode, action, action === 'save' ? field.value.trim() : '');
+  const saved = state === 'saved';
+  if (saved) savedKeys.add(mode);
+  else savedKeys.delete(mode);
+  if (action !== 'status') field.value = '';
+  elements[mode + '-state'].textContent = saved
+    ? 'Key saved on this device. Leave blank to use it.'
+    : 'Saved on this device when you translate.';
+  field.placeholder = saved ? 'Enter a replacement key' : 'Paste API key';
+  elements[mode + '-forget'].hidden = !saved;
+  elements[mode + '-store'].textContent = saved ? 'Replace key' : 'Save key';
+  elements[mode + '-store'].hidden = !field.value.trim();
+}
+
+for (const mode of ['gemini', 'luna']) {
+  const field = elements[mode + '-key'];
+  field.addEventListener('input', () => {
+    elements[mode + '-store'].hidden = !field.value.trim();
+  });
+  for (const action of ['store', 'forget']) {
+    elements[mode + '-' + action].addEventListener('click', async () => {
+      busy = true;
+      updateButtons();
+      try {
+        await manageKey(mode, action === 'store' ? 'save' : 'forget');
+        setStatus(action === 'store' ? 'API key saved.' : 'API key removed from this device.');
+      } catch (error) {
+        setStatus(error.message, true);
+      } finally {
+        busy = false;
+        updateButtons();
+      }
+    });
+  }
+  if (android) manageKey(mode, 'status').catch(error => setStatus(error.message, true));
+}
+
 async function convert() {
   const mode = elements.mode.querySelector('input:checked').value;
   const local = mode !== 'offline' && elements['local-pinyin'].checked;
   const limit = mode === 'offline' ? 1 : Number(elements.parallel.value);
   const keyField = elements[`${mode}-key`];
-  const key = keyField?.value.trim();
-  if (keyField && !key) {
+  if (keyField && !keyField.value.trim() && !savedKeys.has(mode)) {
     setStatus(`Enter your ${mode === 'gemini' ? 'Google AI Studio' : 'OpenAI'} API key.`, true);
     keyField.focus();
     return;
@@ -248,6 +289,7 @@ async function convert() {
   elements.progress.max = job.source.length;
   elements.progress.value = job.rows.length;
   try {
+    if (keyField?.value.trim()) await manageKey(mode, 'save');
     if (mode === 'offline') await prepareOffline();
     function progress() {
       elements.progress.value = job.rows.length;
@@ -268,7 +310,7 @@ async function convert() {
       const make = gemini ? Reader.makeGeminiRequest : Reader.makeRequest;
       const parse = gemini ? Reader.parseGeminiReply : Reader.parseReply;
       const payload = make(batch, Boolean(subtitles), readings);
-      const response = await native(gemini ? 'annotateGemini' : 'annotate', key, JSON.stringify(payload));
+      const response = await native(gemini ? 'annotateGemini' : 'annotate', JSON.stringify(payload));
       return parse(response, batch, readings);
     }, () => stopping, progress);
     if (job.todo.length) {

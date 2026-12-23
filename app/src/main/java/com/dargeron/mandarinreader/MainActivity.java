@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private final ExecutorService network = Executors.newFixedThreadPool(4);
     private OfflineReader offline;
+    private ApiKeys keys;
     private String importId;
     private String exportId;
     private byte[] exportData;
@@ -49,6 +50,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        keys = new ApiKeys(this);
         int paper = Color.rgb(250, 246, 238);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(paper);
@@ -169,16 +171,39 @@ public final class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void annotate(String id, String key, String payload) {
-            annotateOnline(id, key, payload, false);
+        @JavascriptInterface public void manageKey(String id, String provider, String action, String value) {
+            worker.execute(() -> {
+                try {
+                    switch (action) {
+                        case "save" -> keys.save(provider, value);
+                        case "forget" -> keys.forget(provider);
+                        case "status" -> { }
+                        default -> throw new IllegalArgumentException();
+                    }
+                    reply(id, keys.has(provider) ? "saved" : "empty", null);
+                } catch (Exception e) {
+                    reply(id, null, "Could not " + action + " the API key. Check the key and device storage.");
+                }
+            });
         }
 
-        @JavascriptInterface public void annotateGemini(String id, String key, String payload) {
-            annotateOnline(id, key, payload, true);
+        @JavascriptInterface public void annotate(String id, String payload) {
+            annotateOnline(id, payload, false);
         }
 
-        private void annotateOnline(String id, String key, String payload, boolean gemini) {
+        @JavascriptInterface public void annotateGemini(String id, String payload) {
+            annotateOnline(id, payload, true);
+        }
+
+        private void annotateOnline(String id, String payload, boolean gemini) {
             network.execute(() -> {
+                String key;
+                try {
+                    key = keys.read(gemini ? "gemini" : "luna");
+                } catch (Exception e) {
+                    reply(id, null, "Cannot read the saved API key. Forget it and enter it again.");
+                    return;
+                }
                 try {
                     reply(id, requestAnnotation(key, payload, gemini), null);
                 } catch (Exception e) {
