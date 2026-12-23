@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
     private static final String SUBRIP_MIME = "application/x-subrip";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView web;
+    private final ExecutorService network = Executors.newFixedThreadPool(4);
     private OfflineReader offline;
     private String importId;
     private String exportId;
@@ -148,6 +149,16 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void localPinyin(String id, String payload) {
+            worker.execute(() -> {
+                try {
+                    reply(id, offlineReader().localPinyin(payload), null);
+                } catch (Exception e) {
+                    reply(id, null, "Could not read local pinyin. Try switching to online pinyin.");
+                }
+            });
+        }
+
         @JavascriptInterface public void annotateOffline(String id, String payload) {
             worker.execute(() -> {
                 try {
@@ -167,7 +178,7 @@ public final class MainActivity extends Activity {
         }
 
         private void annotateOnline(String id, String key, String payload, boolean gemini) {
-            worker.execute(() -> {
+            network.execute(() -> {
                 try {
                     reply(id, requestAnnotation(key, payload, gemini), null);
                 } catch (Exception e) {
@@ -361,6 +372,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        network.shutdownNow();
         worker.shutdownNow();
         synchronized (this) {
             if (offline != null) offline.close();

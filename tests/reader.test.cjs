@@ -96,3 +96,56 @@ test('exports an EPUB with ordered sections, correct ZIP structure, and all thre
   const verified = spawnSync('python3', ['-c', script], { input: bytes });
   assert.equal(verified.status, 0, verified.stderr.toString());
 });
+
+test('local pinyin sends words only and aligns both providers with the dictionary', () => {
+  const input = [{ id: 1, text: '好！' }];
+  const readings = [[{ text: '好', pinyin: 'hǎo', gloss: 'good' }, { text: '！', pinyin: '！' }]];
+  const luna = Reader.makeRequest(input, true, readings);
+  const gemini = Reader.makeGeminiRequest(input, true, readings);
+  assert.equal(luna.messages[1].content, gemini.contents[0].parts[0].text);
+  assert.deepEqual(JSON.parse(luna.messages[1].content), [{ id: 1, words: ['好', '！'] }]);
+  assert.doesNotMatch(JSON.stringify([luna, gemini]), /pinyin|hǎo/);
+  const rows = [{ id: 1, glosses: ['OK', ''], english: 'All right!' }];
+  const text = JSON.stringify({ rows });
+  const a = Reader.parseReply(JSON.stringify({ choices: [{ message: { content: text } }] }), input, readings);
+  const b = Reader.parseGeminiReply(JSON.stringify({ candidates: [
+    { finishReason: 'STOP', content: { parts: [{ text }] } }
+  ] }), input, readings);
+  assert.deepEqual(a, b);
+  assert.equal(Reader.readingLine(a[0].tokens, true), 'hǎo [OK]！');
+  rows[0].glosses.pop();
+  assert.throws(() => Reader.parseRows(rows, input, readings), Reader.ResponseError);
+});
+
+test('bounded requests preserve order and retain later successes after a rate limit', async () => {
+  const job = { todo: [[1], [2], [3], [4]], rows: [] };
+  let finish;
+  const first = Reader.runBatches(job, 2, async ([id]) => {
+    if (id === 1) throw new Error('quota');
+    assert.equal(id, 2);
+    return new Promise(resolve => { finish = resolve; });
+  }, () => false, () => {});
+  finish([2]);
+  await assert.rejects(first, /quota/);
+  assert.deepEqual(job.rows, []);
+  const resumed = [];
+  await Reader.runBatches(job, 1, async batch => {
+    resumed.push(...batch);
+    return batch;
+  }, () => false, () => {});
+  assert.deepEqual(resumed, [1, 3, 4]);
+  assert.deepEqual(job.rows, [1, 2, 3, 4]);
+});
+
+test('pause drains active requests and split retries retain order', async () => {
+  const job = { todo: [[1, 2], [3], [4]], rows: [] };
+  let pause = false;
+  const translate = async batch => {
+    if (batch.length > 1) throw new Reader.ResponseError('bad response');
+    return batch;
+  };
+  await Reader.runBatches(job, 2, translate, () => pause, () => { pause = true; });
+  assert.deepEqual(job.todo, [[1], [2], [3], [4]]);
+  await Reader.runBatches(job, 2, translate, () => false, () => {});
+  assert.deepEqual(job.rows, [1, 2, 3, 4]);
+});

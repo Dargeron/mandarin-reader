@@ -58,6 +58,16 @@ final class OfflineReader implements AutoCloseable {
         }
     }
 
+    String localPinyin(String json) throws Exception {
+        if (dictionary.isEmpty()) loadDictionary();
+        JSONArray source = new JSONArray(json);
+        JSONArray readings = new JSONArray();
+        for (int i = 0; i < source.length(); i++) {
+            readings.put(tokenize(source.getString(i)));
+        }
+        return readings.toString();
+    }
+
     String annotate(String json) throws Exception {
         if (!downloaded) prepare();
         JSONArray source = new JSONArray(json);

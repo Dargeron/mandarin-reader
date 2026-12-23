@@ -8,6 +8,12 @@ Each passage contains tone-marked pinyin, pinyin with short English glosses in b
 
 Import a Mandarin SRT, choose a translation mode, and tap **Translate subtitles**. Once conversion finishes, tap **Save 3 SRTs** and select a writable folder such as Documents. The three UTF-8 output files end in \`.pinyin.srt\`, \`.pinyin-gloss.srt\`, and \`.english.srt\`. Cue numbers, timestamps, order, and any cues already written in English are preserved. For converted cues, line breaks and styling can change to fit the translated text.
 
+## Online conversion speed
+
+Gemini and Luna can translate 1, 2 (default) or 4 batches at once for subtitles and books. Pause waits for active batches. If a rate limit interrupts conversion, reduce the request count before resuming. Completed batches are retained in memory until you change the input, provider or pinyin setting, or close the app.
+
+Enable **Generate pinyin on this device** to use Android word segmentation and bundled CC-CEDICT readings without downloading the offline English model. The selected provider still receives the segmented text and returns aligned English glosses and sentence translations. This reduces output size but can misread names or ambiguous characters. Leave it off for model-generated pinyin.
+
 ## Translation modes
 
 - **On-device translation** is the default. Download the Chinese translation model once in the app, then translate offline without an account or API key. The one-time download needs access to Google’s model servers. English sentences use Google ML Kit. Pinyin and individual glosses use the bundled CC-CEDICT dictionary and local rules. Ambiguous words, proper names, and segmentation can be imperfect.

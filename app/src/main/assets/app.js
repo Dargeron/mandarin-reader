@@ -81,7 +81,7 @@ function updateCount() {
 function updateButtons() {
   const subtitleMode = Boolean(documentImport?.subtitles);
   for (const id of ['source', 'import', 'chapters', 'sample', 'mode', 'convert', 'prepare-offline',
-    'gemini-key', 'luna-key', 'get-gemini-key', 'openai-credits', 'get-luna-key']) {
+    'parallel', 'local-pinyin', 'gemini-key', 'luna-key', 'get-gemini-key', 'openai-credits', 'get-luna-key']) {
     elements[id].disabled = busy || (id === 'prepare-offline' && offlineReady);
   }
   elements.save.disabled = busy || !currentJob?.rows.length || (subtitleMode && currentJob.todo.length > 0);
@@ -215,6 +215,8 @@ async function downloadModel() {
 
 async function convert() {
   const mode = elements.mode.querySelector('input:checked').value;
+  const local = mode !== 'offline' && elements['local-pinyin'].checked;
+  const limit = mode === 'offline' ? 1 : Number(elements.parallel.value);
   const keyField = elements[`${mode}-key`];
   const key = keyField?.value.trim();
   if (keyField && !key) {
@@ -247,33 +249,28 @@ async function convert() {
   elements.progress.value = job.rows.length;
   try {
     if (mode === 'offline') await prepareOffline();
-    while (job.todo.length && !stopping) {
-      const batch = job.todo[0];
-      setStatus('Converting ' + (job.rows.length + 1).toLocaleString() + '–'
-        + (job.rows.length + batch.length).toLocaleString() + ' of '
-        + job.source.length.toLocaleString() + ' passages…');
-      try {
-        let converted;
-        if (mode === 'offline') {
-          const response = await native('annotateOffline', JSON.stringify(batch.map(({ id, text }) => ({ id, text }))));
-          converted = Reader.parseRows(JSON.parse(response).rows, batch);
-        } else if (mode === 'gemini') {
-          const response = await native('annotateGemini', key, JSON.stringify(Reader.makeGeminiRequest(batch, Boolean(subtitles))));
-          converted = Reader.parseGeminiReply(response, batch);
-        } else {
-          const response = await native('annotate', key, JSON.stringify(Reader.makeRequest(batch, Boolean(subtitles))));
-          converted = Reader.parseReply(response, batch);
-        }
-        job.todo.shift();
-        job.rows.push(...converted);
-      } catch (error) {
-        if (!(error instanceof Reader.ResponseError) || batch.length < 2 || mode === 'offline') throw error;
-        const middle = Math.ceil(batch.length / 2);
-        job.todo.splice(0, 1, batch.slice(0, middle), batch.slice(middle));
-      }
+    function progress() {
       elements.progress.value = job.rows.length;
+      if (!stopping) setStatus('Translated ' + job.rows.length.toLocaleString() + ' of '
+        + job.source.length.toLocaleString() + ' passages…');
       if (job.rows.length <= visible + 14) render();
     }
+    progress();
+    await Reader.runBatches(job, limit, async batch => {
+      if (mode === 'offline') {
+        const response = await native('annotateOffline', JSON.stringify(batch.map(({ id, text }) => ({ id, text }))));
+        return Reader.parseRows(JSON.parse(response).rows, batch);
+      }
+      const readings = local
+        ? JSON.parse(await native('localPinyin', JSON.stringify(batch.map(row => row.text))))
+        : undefined;
+      const gemini = mode === 'gemini';
+      const make = gemini ? Reader.makeGeminiRequest : Reader.makeRequest;
+      const parse = gemini ? Reader.parseGeminiReply : Reader.parseReply;
+      const payload = make(batch, Boolean(subtitles), readings);
+      const response = await native(gemini ? 'annotateGemini' : 'annotate', key, JSON.stringify(payload));
+      return parse(response, batch, readings);
+    }, () => stopping, progress);
     if (job.todo.length) {
       setStatus(subtitles ? 'Paused. Resume to finish translating the subtitles.'
         : 'Paused. Resume here or save the completed passages.');
@@ -372,9 +369,13 @@ elements.sample.addEventListener('click', showSample);
 elements.source.addEventListener('input', () => { resetOutput(); updateCount(); });
 function showModeSettings() {
   const mode = elements.mode.querySelector('input:checked').value;
+  elements['online-settings'].hidden = mode === 'offline';
   for (const option of ['offline', 'gemini', 'luna']) elements[`${option}-settings`].hidden = option !== mode;
 }
 showModeSettings();
+elements['local-pinyin'].addEventListener('change', () => {
+  if (currentJob?.mode !== 'demo') resetOutput();
+});
 elements.mode.addEventListener('change', () => {
   showModeSettings();
   if (currentJob?.mode !== 'demo') resetOutput();
@@ -389,7 +390,7 @@ elements.convert.addEventListener('click', convert);
 elements.stop.addEventListener('click', () => {
   stopping = true;
   elements.stop.disabled = true;
-  setStatus('Stopping after the current step…');
+  setStatus('Pausing after active batches finish…');
 });
 elements['show-original'].addEventListener('change', render);
 elements.more.addEventListener('click', () => { visible += 48; render(); });

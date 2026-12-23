@@ -66,9 +66,20 @@
         <button id="openai-credits" class="quiet" type="button">Set up subscription credits</button>
         <button id="get-luna-key" class="quiet" type="button">Open API keys</button>
       </div>
+      <div id="online-settings" class="mode-details" hidden>
+        <label for="parallel">Simultaneous requests</label>
+        <select id="parallel">
+          <option value="1">1 · One at a time</option>
+          <option value="2" selected>2 · Balanced</option>
+          <option value="4">4 · Faster if quota allows</option>
+        </select>
+        <p>Choose fewer requests if you hit a rate limit.</p>
+        <label class="check"><input type="checkbox" id="local-pinyin"> Generate pinyin on this device</label>
+        <p>Uses the built-in dictionary. Names and ambiguous readings may be less accurate. The selected AI still receives the words for glosses and English translation.</p>
+      </div>
       <div class="convert-actions">
         <button id="convert" class="primary" type="button">Convert text</button>
-        <button id="stop" class="secondary" type="button" hidden>Stop after this batch</button>
+        <button id="stop" class="secondary" type="button" hidden>Pause after active requests</button>
       </div>
       <progress id="progress" hidden></progress>
       <p id="status" class="status" role="status" aria-live="polite"></p>
