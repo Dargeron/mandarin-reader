@@ -36,6 +36,8 @@ let ui = {
   draft: { title: '', text: '' }, editing: false, theme: 'system'
 };
 let saveTimer;
+/** False until the kept state has been read, so that a half-started page can never overwrite it. */
+let started = false;
 
 function remember(change) {
   Object.assign(ui, change);
@@ -45,7 +47,7 @@ function remember(change) {
 
 function saveUi() {
   clearTimeout(saveTimer);
-  native('ui', { save: JSON.stringify(ui) }).catch(() => {});
+  if (started) native('ui', { save: JSON.stringify(ui) }).catch(() => {});
 }
 
 let updating;
@@ -64,6 +66,7 @@ async function update() {
 }
 
 window.nativeEvent = (name, text) => {
+  if (!started) return;
   if (name === 'changed') update();
   else if (name === 'hidden') saveUi();
   else if (name === 'busy') toast(text + '…');
@@ -71,7 +74,7 @@ window.nativeEvent = (name, text) => {
   else if (name === 'error') toast(text, true);
   else if (name === 'folder') {
     update();
-    if (text === 'start') act('start');
+    if (text === 'start') begin();
   } else if (name === 'added') added(JSON.parse(text));
 };
 window.nativeTheme = name => { document.documentElement.dataset.theme = name; };
@@ -265,7 +268,7 @@ function renderRun() {
     fresh.length > 0 && !interrupted && !app.options.english && !app.options.checkGlosses && h('p.note', null, count(lines, 'line') + ', made on this device without an engine.'),
     fresh.length > 0 && !interrupted && needsEngine() && h('p.note', null, count(lines, 'line') + (engine.online ? ' in ' + count(requests, 'request')
       + (engine.perDay ? '. This engine allows about ' + engine.perDay + ' a day.' : '.') : '. Nothing leaves the tablet.')),
-    interrupted ? h('button.main', { onclick: resume }, 'Continue')
+    interrupted ? h('button.main', { onclick: start }, 'Continue')
       : fresh.length ? h('button.main', { onclick: start }, (needsEngine() ? 'Translate ' : 'Make pinyin for ') + (fresh.length === 1 ? '1 file' : fresh.length + ' files')) : h('p.note', null, 'Every file is done.')
   ]);
 }
@@ -284,17 +287,16 @@ function canStart() {
   return false;
 }
 
+/** What the main button starts: whatever was queued, and on the subtitles screen every file that is not done. */
+const toStart = () => app.items.filter(item => item.state === 'queued' || ui.tab === 'sub' && item.kind === 'sub' && item.state !== 'done');
+const begin = () => act('start', { ids: toStart().map(item => item.id) });
+
 function start() {
   if (!canStart()) return;
-  if (!OUTPUTS.some(([id]) => app.options[id])) optionsSheet();
-  else if (!app.folder) act('chooseFolder', { start: true });
-  else act('start');
-}
-
-/** Goes on with what was queued, and on the subtitles screen also with what was added since. */
-function resume() {
-  const waits = item => item.state === 'queued' || ui.tab === 'sub' && item.kind === 'sub' && item.state === 'new';
-  if (canStart()) act('start', { ids: app.items.filter(waits).map(item => item.id) });
+  const files = toStart().some(item => item.kind === 'sub');
+  if (files && !OUTPUTS.some(([id]) => app.options[id])) optionsSheet();
+  else if (files && !app.folder) act('chooseFolder', { start: true });
+  else begin();
 }
 
 // Sheets
@@ -651,5 +653,6 @@ function enginePage(engine) {
   } catch {
     // Nothing kept yet, or not readable: start fresh.
   }
+  started = true;
   await update();
 })();
