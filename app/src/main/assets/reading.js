@@ -103,7 +103,8 @@ class Reading {
   }
 
   first() {
-    const top = this.scroller.getBoundingClientRect().top + 8;
+    // goTo and hold leave 12 pixels above a line; a little more, so that the line before does not count.
+    const top = this.scroller.getBoundingClientRect().top + 16;
     for (const block of this.blocks) {
       if (!block.rows || block.node.getBoundingClientRect().bottom < top) continue;
       for (const row of block.node.children) if (row.getBoundingClientRect().bottom > top) return Number(row.dataset.line);

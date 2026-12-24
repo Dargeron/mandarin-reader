@@ -8,6 +8,7 @@ import com.dargeron.mandarinreader.engine.EngineFailure;
 import com.dargeron.mandarinreader.engine.Engines;
 import com.dargeron.mandarinreader.files.DocumentReader;
 import com.dargeron.mandarinreader.job.Item;
+import com.dargeron.mandarinreader.job.Options;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -195,7 +196,12 @@ final class Bridge {
                 core.changed();
             }
             case "saveSubtitles" -> {
-                for (String output : new String[]{"pinyin", "gloss", "english"}) core.write(in.getLong("id"), output, core.options());
+                Options options = core.options();
+                Item item = core.store.item(in.getLong("id"));
+                boolean all = !options.pinyin && !options.gloss && !options.english;
+                if (options.pinyin || all) core.write(item.id, "pinyin", options);
+                if (options.gloss || all) core.write(item.id, "gloss", options);
+                if ((options.english || all) && item.done > 0) core.write(item.id, "english", options);
                 core.changed();
             }
             case "saveEpub" -> {

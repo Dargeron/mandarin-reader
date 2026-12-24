@@ -124,6 +124,8 @@ public final class ChatClient {
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Accept", "text/event-stream, application/json");
+            // Compression would hold lines back until a block is full.
+            connection.setRequestProperty("Accept-Encoding", "identity");
             if (gemini) connection.setRequestProperty("x-goog-api-key", key);
             else connection.setRequestProperty("Authorization", "Bearer " + key);
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);

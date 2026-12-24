@@ -239,8 +239,10 @@ function renderRun() {
     const message = run.device === 'downloading' ? 'Downloading the on-device model'
       : run.phase === 'waiting' ? run.message + (run.until ? '. Continues ' + (/ at /.test(clock(run.until)) ? '' : 'at ') + clock(run.until) : '. Continues by itself')
         : run.message || (run.engine ? 'With ' + run.engine : 'Preparing');
-    refresh(bar, ['active'], () => [
+    const left = itemsOf('sub').filter(item => item.state === 'new');
+    refresh(bar, ['active', left.length], () => [
       h('div.total', null, h('strong.figure'), h('span.left')), h('span.thread.wide', null, h('i')), h('p.note'),
+      left.length > 0 && h('button.link', { onclick: () => act('start', { ids: left.map(item => item.id) }) }, 'Translate the other ' + (left.length === 1 ? 'file' : left.length + ' files') + ' too'),
       h('button.main', { onclick: () => act('pause') }, 'Pause')]);
     bar.querySelector('.figure').textContent = done.toLocaleString('en') + ' of ' + lines.toLocaleString('en') + ' lines';
     bar.querySelector('.left').textContent = run.phase === 'working' && run.remaining > 0 ? duration(run.remaining) + ' left' : '';
@@ -260,10 +262,11 @@ function renderRun() {
     h('dl.setup', null,
       setting('Engine', engine.name, optionsSheet), setting('Files', outputNames(), optionsSheet),
       setting('Folder', app.folder || 'Choose where they go', () => act('chooseFolder'))),
-    fresh.length > 0 && !interrupted && h('p.note', null, count(lines, 'line') + (engine.online ? ' in ' + count(requests, 'request')
+    fresh.length > 0 && !interrupted && !app.options.english && !app.options.checkGlosses && h('p.note', null, count(lines, 'line') + ', made on this device without an engine.'),
+    fresh.length > 0 && !interrupted && needsEngine() && h('p.note', null, count(lines, 'line') + (engine.online ? ' in ' + count(requests, 'request')
       + (engine.perDay ? '. This engine allows about ' + engine.perDay + ' a day.' : '.') : '. Nothing leaves the tablet.')),
     interrupted ? h('button.main', { onclick: resume }, 'Continue')
-      : fresh.length ? h('button.main', { onclick: start }, 'Translate ' + (fresh.length === 1 ? '1 file' : fresh.length + ' files')) : h('p.note', null, 'Every file is done.')
+      : fresh.length ? h('button.main', { onclick: start }, (needsEngine() ? 'Translate ' : 'Make pinyin for ') + (fresh.length === 1 ? '1 file' : fresh.length + ' files')) : h('p.note', null, 'Every file is done.')
   ]);
 }
 
@@ -271,8 +274,10 @@ function setting(name, value, change) {
   return h('button.setting', { onclick: change }, h('dt', null, name), h('dd', null, value), icon('next'));
 }
 
+const needsEngine = () => app.options.english || app.options.checkGlosses || ui.tab === 'text';
+
 function canStart() {
-  if (!chosen().problem) return true;
+  if (!chosen().problem || !needsEngine()) return true;
   toast(chosen().name + ': ' + chosen().problem.toLowerCase() + '.', true);
   remember({ tab: 'engines', engine: chosen().id, open: true });
   render();
@@ -286,8 +291,10 @@ function start() {
   else act('start');
 }
 
+/** Goes on with what was queued, and on the subtitles screen also with what was added since. */
 function resume() {
-  if (canStart()) act('start', { ids: app.items.filter(item => item.state === 'queued').map(item => item.id) });
+  const waits = item => item.state === 'queued' || ui.tab === 'sub' && item.kind === 'sub' && item.state === 'new';
+  if (canStart()) act('start', { ids: app.items.filter(waits).map(item => item.id) });
 }
 
 // Sheets
@@ -334,7 +341,7 @@ function optionsSheet() {
     h('fieldset', null, h('legend', null, 'Write these SRT files'),
       OUTPUTS.map(([id, name]) => choice('checkbox', id, id, app.options[id], name, null, event => set({ [id]: event.target.checked })))),
     h('fieldset', null, h('legend', null, 'Pinyin and glosses'),
-      choice('checkbox', 'check', '1', app.options.checkGlosses, 'Let the engine correct glosses in context', 'Runs after all the English is done, with about twice as many requests. Without it, glosses come from the dictionary.', event => set({ checkGlosses: event.target.checked })),
+      choice('checkbox', 'check', '1', app.options.checkGlosses, 'Let the engine correct glosses in context', 'Runs after all the English is done and takes about three times as many requests in all. Without it, glosses come from the dictionary.', event => set({ checkGlosses: event.target.checked })),
       choice('checkbox', 'spoken', '1', app.options.spoken, 'Write 不 and 一 as they are spoken', 'bú shì and yí ge instead of the dictionary’s bù shì and yī ge.', event => { set({ spoken: event.target.checked }); reading?.redraw(); })),
     h('fieldset', null, h('legend', null, 'Names and terms'), h('p.hint', null, 'One to a line. They are written the same way in every file.'), terms));
 }
@@ -414,6 +421,7 @@ function readingPage(item) {
   applyLook();
   reading = new Reading(body, (from, number) => native('rows', { id: item.id, from, count: number }).then(answer => answer.rows),
     at => native('readAt', { id: item.id, at }).catch(() => {}), showWord);
+  reading.root.classList.toggle('timed', item.kind === 'sub');
   reading.seen = item.done;
   body.append(reading.root);
   reading.open(item.lines, item.readAt);
@@ -467,6 +475,7 @@ function itemSheet(item) {
   sheet('This file', name,
     Object.keys(item.outputs).length > 0 && h('div', null, h('p.hint', null, 'Saved in ' + (app.folder || 'the folder you chose')), h('ul.saved', null, Object.values(item.outputs).map(file => h('li', null, file)))),
     h('div.actions.stack', null,
+      item.kind === 'sub' && idle && app.folder && item.done > 0 && h('button', { onclick: () => { closeSheet(); act('saveSubtitles', { id: item.id }).then(() => toast('Saved to ' + app.folder)); } }, 'Write the files again'),
       item.kind === 'text' && h('label.choice', null, h('input', { type: 'checkbox', checked: app.original, onchange: event => act('original', { on: event.target.checked }) }), h('span', null, 'Include the Chinese in the EPUB')),
       item.kind === 'text' && idle && h('button', { onclick: () => { closeSheet(); act('reopen', { id: item.id }); } }, 'Change the sections or the text'),
       idle && item.done > 0 && h('button', { onclick: () => { closeSheet(); if (canStart()) act('again', { id: item.id, all: true }); } }, 'Translate again with ' + chosen().name),

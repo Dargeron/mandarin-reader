@@ -122,11 +122,10 @@ public final class JobService extends Service implements Core.Listener {
 
     /** Android 15 ends this kind of service after six hours a day without the app on screen. */
     @Override public void onTimeout(int startId, int type) {
-        worker.execute(() -> {
-            core.runner.pause();
-            stopForeground(STOP_FOREGROUND_REMOVE);
-            stopSelf();
-        });
+        // There are only seconds to stop in. The run stays marked as wanted, so opening the app resumes it.
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        worker.execute(core.runner::pause);
         notifyResult(this, "The queue is paused", "Android limits background work to six hours a day. Open the app to go on.");
     }
 

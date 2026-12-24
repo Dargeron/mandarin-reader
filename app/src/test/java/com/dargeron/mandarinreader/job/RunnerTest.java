@@ -325,6 +325,16 @@ public class RunnerTest {
         assertTrue(written.contains("b.english"));
     }
 
+    @Test public void pinyinAloneNeedsNoEngineAndNoConnection() throws Exception {
+        online.set(false);
+        long a = add("a", lines(50, 98));
+        runner.start(new Options(options(Options.NONE).json().put("english", false)));
+        await(Phase.IDLE);
+        assertEquals(Item.DONE, store.item(a).state);
+        assertEquals(List.of("a.pinyin", "a.gloss"), written);
+        assertEquals(0, first.requests.get());
+    }
+
     @Test public void waitsForTheConnection() throws Exception {
         online.set(false);
         long a = add("a", lines(50, 91));

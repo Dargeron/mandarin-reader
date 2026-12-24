@@ -217,7 +217,7 @@ public final class Runner {
     public Map<Long, Integer> progress() {
         Map<Long, Integer> done = new LinkedHashMap<>();
         synchronized (lock) {
-            for (FileWork file : files) done.put(file.id, file.filledCount);
+            for (FileWork file : files) done.put(file.id, file.englishWanted ? file.filledCount : file.text.length);
         }
         return done;
     }
@@ -226,7 +226,7 @@ public final class Runner {
     public long remaining() {
         synchronized (lock) {
             int left = 0;
-            for (FileWork file : files) left += file.text.length - file.filledCount - file.missing;
+            for (FileWork file : files) if (!file.translated()) left += file.text.length - file.filledCount - file.missing;
             long now = System.currentTimeMillis();
             while (pace.size() > 1 && now - pace.peekFirst()[0] > 45_000) pace.pollFirst();
             if (left == 0 || pace.size() < 2) return left == 0 ? 0 : -1;
@@ -350,9 +350,14 @@ public final class Runner {
         String namesJson = new JSONObject(names).toString();
         for (FileWork file : added) {
             store.set(file.id, "names", namesJson);
-            fillFromCache(file, engine);
+            if (file.subtitles && !options.english) {
+                // Pinyin and dictionary glosses need no engine at all.
+                file.englishWanted = false;
+            } else {
+                fillFromCache(file, engine);
+            }
             for (int i = 0; i < file.text.length; i++) {
-                if (file.filled[i]) continue;
+                if (file.filled[i] || !file.englishWanted) continue;
                 List<Place> places = twins.computeIfAbsent(file.key[i], k -> new ArrayList<>(1));
                 places.add(new Place(file, i));
                 if (places.size() == 1) file.pending.add(i);

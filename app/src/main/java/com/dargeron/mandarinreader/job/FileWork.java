@@ -31,6 +31,7 @@ final class FileWork {
     /** Lines whose glosses are still to be checked, or null when that pass is not wanted or is over. */
     TreeSet<Integer> unchecked;
     boolean checking;
+    boolean englishWanted = true;
 
     FileWork(Item item, List<Store.Line> lines, Map<String, String> terms) {
         id = item.id;
@@ -74,7 +75,7 @@ final class FileWork {
     }
 
     boolean translated() {
-        return filledCount + missing == text.length;
+        return !englishWanted || filledCount + missing == text.length;
     }
 
     /** Source lines just before or after a position, as context. */

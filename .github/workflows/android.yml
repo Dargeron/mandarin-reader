@@ -22,15 +22,31 @@ jobs:
           node-version: '22'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - run: node --test tests/*.test.cjs
+          gradle-version: '8.14.3'
       - run: sh scripts/fetch-dictionary.sh
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: node --test tests/*.test.cjs
+      # With the permanent key an APK from here installs over the last one. Without it (a fork, a pull
+      # request) the build still works, signed with a throwaway debug key.
+      - name: Unpack the signing key
+        env:
+          APPS_KEYSTORE_BASE64: ${{ secrets.APPS_KEYSTORE_BASE64 }}
+          APPS_KEYSTORE_PASSWORD: ${{ secrets.APPS_KEYSTORE_PASSWORD }}
+          APPS_KEY_ALIAS: ${{ secrets.APPS_KEY_ALIAS }}
+        run: |
+          if [ -n "$APPS_KEYSTORE_BASE64" ]; then
+            printf %s "$APPS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/apps.p12"
+            {
+              echo "APPS_KEYSTORE=$RUNNER_TEMP/apps.p12"
+              echo "APPS_KEYSTORE_PASSWORD=$APPS_KEYSTORE_PASSWORD"
+              echo "APPS_KEY_ALIAS=$APPS_KEY_ALIAS"
+            } >> "$GITHUB_ENV"
+          fi
+      - run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
       - name: Verify and name the APK
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Mandarin-Reader.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Mandarin-Reader.apk
-          unzip -p Mandarin-Reader.apk assets/cedict.data | gzip -t
+          unzip -v Mandarin-Reader.apk assets/lexicon.bin | grep Stored
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Mandarin-Reader.apk
           sha256sum Mandarin-Reader.apk
       - uses: actions/upload-artifact@v4
@@ -38,3 +54,6 @@ jobs:
           name: Mandarin-Reader-APK
           path: Mandarin-Reader.apk
           if-no-files-found: error
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/apps.p12"
