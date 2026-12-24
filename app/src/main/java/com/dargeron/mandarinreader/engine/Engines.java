@@ -17,7 +17,7 @@ public final class Engines {
     private static final List<EngineSpec> ALL = List.of(
             new EngineSpec("gemini-lite", "Gemini 3.5 Flash-Lite", Protocol.GEMINI, "gemini", GEMINI,
                     "gemini-3.5-flash-lite", "{\"thinkingLevel\":\"MINIMAL\"}",
-                    100, 4, 10, 250_000, 500, Reset.MIDNIGHT_PACIFIC, true),
+                    120, 6, 10, 250_000, 500, Reset.MIDNIGHT_PACIFIC, true),
             new EngineSpec("gemini", "Gemini 3.8 Flash", Protocol.GEMINI, "gemini", GEMINI,
                     "gemini-3.8-flash", "{\"thinkingLevel\":\"LOW\"}",
                     150, 3, 5, 250_000, 20, Reset.MIDNIGHT_PACIFIC, true),

@@ -143,8 +143,21 @@ public final class DocumentReader {
     }
 
     private static String tidy(String raw) {
-        return raw.replace("\r\n", "\n").replace('\r', '\n').replaceAll("[ \\t\\u00a0\\u3000]*\\n[ \\t\\u00a0\\u3000]*", "\n")
+        return ordinary(raw).replace("\r\n", "\n").replace('\r', '\n').replaceAll("[ \\t\\u00a0\\u3000]*\\n[ \\t\\u00a0\\u3000]*", "\n")
                 .replaceAll("\\n{3,}", "\n\n").strip();
+    }
+
+    /** Many PDFs encode 子 and 里 as the look-alike radicals ⼦ and ⾥, which no dictionary knows. */
+    static String ordinary(String text) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean lookAlike = c >= 0x2E80 && c <= 0x2FDF || c >= 0xF900 && c <= 0xFAFF;
+            if (lookAlike && out == null) out = new StringBuilder(text.length()).append(text, 0, i);
+            if (lookAlike) out.append(java.text.Normalizer.normalize(String.valueOf(c), java.text.Normalizer.Form.NFKC));
+            else if (out != null) out.append(c);
+        }
+        return out == null ? text : out.toString();
     }
 
     private static String pdf(Context context, File file) throws IOException {
@@ -156,13 +169,34 @@ public final class DocumentReader {
             }
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
-            stripper.setParagraphEnd("\n");
-            // PDFs have one line for each printed row. Join rows that are one Chinese sentence.
-            return stripper.getText(document)
-                    .replaceAll("(?<=[\\p{IsHan}，、：；])[ \\t]*\\R[ \\t]*(?=[\\p{IsHan}，、。！？”’」』])", "");
+            return joinRows(stripper.getText(document));
         } catch (InvalidPasswordException e) {
             throw new ImportException("This PDF is protected with a password.");
         }
+    }
+
+    /**
+     * A PDF has one line for each printed row. Joins a row to the next if it runs to the edge of the column
+     * without ending a sentence; a short row, such as a heading, stands alone.
+     */
+    static String joinRows(String text) {
+        List<String> rows = new ArrayList<>();
+        for (String row : text.split("\\R")) if (!row.isBlank()) rows.add(row.strip());
+        List<Integer> lengths = new ArrayList<>();
+        for (String row : rows) lengths.add(row.length());
+        lengths.sort(null);
+        int full = lengths.isEmpty() ? 0 : lengths.get(lengths.size() * 4 / 5) * 6 / 10;
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < rows.size(); i++) {
+            String row = rows.get(i);
+            out.append(row);
+            if (i + 1 == rows.size()) break;
+            char last = row.charAt(row.length() - 1);
+            boolean runsOn = row.length() >= full && "。！？!?…”」』：:".indexOf(last) < 0;
+            if (!runsOn) out.append('\n');
+            else if (last < 0x2e80 && rows.get(i + 1).charAt(0) < 0x2e80) out.append(' ');
+        }
+        return out.toString();
     }
 
     private static File copy(Context context, InputStream in) throws IOException {

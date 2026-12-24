@@ -17,7 +17,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /** API keys, encrypted with a key that never leaves the Android Keystore, outside any backup. */
-final class ApiKeys {
+class ApiKeys {
     private static final String STORE = "AndroidKeyStore";
     private final File directory;
 

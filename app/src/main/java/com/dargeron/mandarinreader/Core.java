@@ -92,14 +92,14 @@ public final class Core implements Runner.Host {
     private Track parsed;
 
     public static synchronized Core get(Context context) {
-        if (instance == null) instance = new Core(context.getApplicationContext());
+        if (instance == null) instance = new Core(context.getApplicationContext(), new ApiKeys(context));
         return instance;
     }
 
-    private Core(Context context) {
+    Core(Context context, ApiKeys keys) {
         this.context = context;
+        this.keys = keys;
         settings = context.getSharedPreferences("reader", Context.MODE_PRIVATE);
-        keys = new ApiKeys(context);
         store = new Store(context);
         online = new ChatTranslator(new ChatClient(), keys::read);
         runner = new Runner(store, this);

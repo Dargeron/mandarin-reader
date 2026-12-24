@@ -7,7 +7,7 @@
 const ENGINE_NOTES = {
   'gemini-lite': {
     cost: 'Free, no card needed',
-    limits: 'Google shows your exact limits in AI Studio. Users report about 500 requests a day and 10 to 15 a minute. An episode takes 6 or 7 requests.',
+    limits: 'Google shows your exact limits in AI Studio. Users report about 500 requests a day and 10 to 15 a minute. An episode takes 5 or 6 requests.',
     quality: 'Good, natural subtitles. The best first choice.',
     place: 'Not available from mainland China or Hong Kong.',
     privacy: 'On the free tier Google may use your text to improve its products.',
