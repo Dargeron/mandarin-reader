@@ -41,10 +41,10 @@ jobs:
               echo "APPS_KEY_ALIAS=$APPS_KEY_ALIAS"
             } >> "$GITHUB_ENV"
           fi
-      - run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - run: gradle --no-daemon testDebugUnitTest lintDebug assembleRelease
       - name: Verify and name the APK
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Mandarin-Reader.apk
+          cp app/build/outputs/apk/release/app-release.apk Mandarin-Reader.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Mandarin-Reader.apk
           unzip -v Mandarin-Reader.apk assets/lexicon.bin | grep Stored
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging Mandarin-Reader.apk
