@@ -110,6 +110,11 @@ final class Bridge {
                 core.changed();
                 return id;
             }
+            case "sample" -> {
+                long id = core.addSample();
+                core.changed();
+                return id;
+            }
             case "rename" -> {
                 String title = in.getString("title").strip();
                 if (!title.isEmpty()) core.store.set(in.getLong("id"), "title", title);

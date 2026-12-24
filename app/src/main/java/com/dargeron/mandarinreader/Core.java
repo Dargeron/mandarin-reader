@@ -377,15 +377,31 @@ public final class Core implements Runner.Host {
     }
 
     long addBook(DocumentReader.Book book) throws JSONException {
-        return store.add(Item.TEXT, book.title(), bookJson(book.sections(), null).toString(), List.of(), null);
+        return store.add(Item.TEXT, book.title(), bookJson(book.sections()).toString(), List.of(), null);
     }
 
-    private static JSONObject bookJson(List<DocumentReader.Section> sections, JSONArray previous) throws JSONException {
+    /** A short finished text, to see the layout and the EPUB without setting anything up. */
+    long addSample() throws IOException, JSONException {
+        String[][] sample = {{"今天天气很冷。", "It’s very cold today."}, {"我们回家吃饺子吧！", "Let’s go home and have dumplings!"},
+                {"你想吃几个？", "How many would you like?"}, {"越多越好！", "The more the better!"}};
+        List<String> lines = new ArrayList<>();
+        List<Store.Result> english = new ArrayList<>();
+        for (String[] pair : sample) {
+            english.add(new Store.Result(lines.size(), null, pair[1]));
+            lines.add(pair[0]);
+        }
+        long id = addBook(DocumentReader.fromText("Dumplings for dinner", String.join("\n", lines)));
+        store.replace(id, null, lines, null);
+        store.save(id, "", english);
+        store.setState(id, Item.DONE, null);
+        return id;
+    }
+
+    private static JSONObject bookJson(List<DocumentReader.Section> sections) throws JSONException {
         JSONArray list = new JSONArray();
-        for (int i = 0; i < sections.size(); i++) {
-            DocumentReader.Section section = sections.get(i);
+        for (DocumentReader.Section section : sections) {
             list.put(new JSONObject().put("title", section.title()).put("text", section.text())
-                    .put("on", previous == null || previous.getJSONObject(i).optBoolean("on", true)));
+                    .put("on", true));
         }
         return new JSONObject().put("sections", list);
     }
@@ -504,7 +520,13 @@ public final class Core implements Runner.Host {
     JSONObject state() throws JSONException {
         Map<Long, Integer> progress = runner.progress();
         JSONArray items = new JSONArray();
+        long runLines = 0;
+        long runDone = 0;
         for (Item item : store.items()) {
+            if (progress.containsKey(item.id)) {
+                runLines += item.lines;
+                runDone += progress.get(item.id);
+            }
             JSONObject outputs = new JSONObject(item.outputs);
             JSONObject names = new JSONObject();
             for (Iterator<String> keys = outputs.keys(); keys.hasNext(); ) {
@@ -521,7 +543,7 @@ public final class Core implements Runner.Host {
         JSONObject run = new JSONObject().put("active", runner.active()).put("phase", status.phase().name().toLowerCase(java.util.Locale.ROOT))
                 .put("engine", status.engine()).put("message", status.message()).put("detail", status.detail())
                 .put("until", status.until()).put("remaining", runner.active() ? runner.remaining() : -1)
-                .put("device", deviceState);
+                .put("device", deviceState).put("lines", runLines).put("done", runDone);
         return new JSONObject().put("items", items).put("run", run).put("options", options().json())
                 .put("original", settings.getBoolean("original", false))
                 .put("engines", engines()).put("folder", folderName()).put("connected", connected);
