@@ -15,7 +15,7 @@ const ENGINE_NOTES = {
   },
   gemini: {
     cost: 'Free, no card needed',
-    limits: 'Users report only about 20 requests a day and 5 a minute. That is two or three episodes a day.',
+    limits: 'Users report only about 20 requests a day and 5 a minute. That is about four episodes a day.',
     quality: 'Better than Flash-Lite with wordplay and long dialogue.',
     place: 'Not available from mainland China or Hong Kong.',
     privacy: 'On the free tier Google may use your text to improve its products.',
@@ -31,7 +31,7 @@ const ENGINE_NOTES = {
   },
   groq: {
     cost: 'Free, no card needed',
-    limits: '100 requests, 200,000 tokens a day and 8,000 tokens a minute. That is about 9 episodes a day at two or three minutes each.',
+    limits: '100 requests, 200,000 tokens a day and 8,000 tokens a minute. That is about 9 episodes a day, at an estimated three to five minutes each.',
     quality: 'Good. Qwen is a Chinese model with a strong grasp of dialogue.',
     place: 'Not confirmed for mainland China.',
     privacy: 'See Groq’s terms.',
