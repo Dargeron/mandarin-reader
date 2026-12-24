@@ -1,5 +1,7 @@
 # Mandarin Reader
 
+[Download the APK from Releases](https://github.com/Dargeron/mandarin-reader/releases/latest). Uninstall version 1.x first, because its signing key was different.
+
 An Android 8+ app for learning Mandarin from subtitles and books. It sets each line as pinyin, Chinese, word glosses and English, and writes the results as subtitle files or a study EPUB.
 
 ## Subtitles
@@ -61,7 +63,7 @@ JDK 17 or later, Gradle 8.14, Android SDK 35, Python 3 and, for one test, Node 2
 
 ```sh
 sh scripts/fetch-dictionary.sh   # downloads CC-CEDICT and compiles app/src/main/assets/lexicon.bin
-gradle testDebugUnitTest assembleDebug
+gradle testDebugUnitTest assembleRelease
 node --test tests/*.test.cjs
 ```
 
