@@ -13,7 +13,11 @@ public final class Pinyin {
         while (start < numbered.length()) {
             int end = numbered.indexOf(' ', start);
             if (end < 0) end = numbered.length();
-            if (end > start) append(word, numbered.substring(start, end));
+            if (end > start) {
+                // A capital starts a new part of a name: Máo Zédōng.
+                if (word.length() > 0 && Character.isUpperCase(numbered.charAt(start))) word.append(' ');
+                append(word, numbered.substring(start, end));
+            }
             start = end + 1;
         }
         return word.toString();
@@ -42,7 +46,9 @@ public final class Pinyin {
         int tone = digit - '0';
         String letters = s.substring(0, last);
         char first = Character.toLowerCase(letters.charAt(0));
-        if (word.length() > 0 && (first == 'a' || first == 'e' || first == 'o')) word.append('’');
+        if (word.length() > 0 && word.charAt(word.length() - 1) != ' ' && (first == 'a' || first == 'e' || first == 'o')) {
+            word.append('’');
+        }
         int accent = tone == 5 ? -1 : accentAt(letters);
         if (accent < 0) {
             word.append(letters);

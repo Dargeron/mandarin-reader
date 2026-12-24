@@ -157,6 +157,16 @@ public final class Annotator {
         }
     }
 
+    /** Whether this marked pinyin, such as "háng", is a reading that the dictionary knows for the word. */
+    public boolean isReading(String word, String marked) {
+        int record = lexicon.find(word, 0, word.length());
+        if (record == Lexicon.NONE) return false;
+        for (int i = 0, n = lexicon.readings(record); i < n; i++) {
+            if (Pinyin.join(lexicon.pinyin(record, i)).equalsIgnoreCase(marked)) return true;
+        }
+        return false;
+    }
+
     /** Numbered syllables of the whole passage, for the accuracy tests. */
     String syllables(String text) {
         List<Word> words = words(text, Map.of());

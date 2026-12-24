@@ -202,7 +202,8 @@ def costs(words, frequency, simplified_of):
     total = sum(frequency.values())
     result = {}
     for word in words:
-        count = frequency.get(word) or frequency.get(simplified_of.get(word, word)) or 0
+        # Traditional forms are as common as their simplified ones; jieba has seen few of them.
+        count = max(frequency.get(word, 0), frequency.get(simplified_of.get(word, word), 0))
         if len(word) == 1:
             count = max(count, 2)
         result[word] = min(65535, round(100 * (math.log(total) - math.log(count + 1.5))))
