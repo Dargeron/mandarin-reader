@@ -27,4 +27,6 @@ public final class Item {
     public String error;
     /** First line on screen when the reader was last open. */
     public int readAt;
+    /** JSON: names found in the run that made this item, to numbered pinyin; null before that. */
+    public String names;
 }

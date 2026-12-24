@@ -30,7 +30,7 @@ public final class Store extends SQLiteOpenHelper {
     public record Result(int index, String key, String english) {}
 
     private static final String ITEM_COLUMNS =
-            "id, kind, title, state, lines, done, missing, position, engines, outputs, error, read_at";
+            "id, kind, title, state, lines, done, missing, position, engines, outputs, error, read_at, names";
     private static final int CACHE_LIMIT = 200_000;
 
     public Store(Context context) {
@@ -50,7 +50,7 @@ public final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, title TEXT NOT NULL,"
                 + " state TEXT NOT NULL, lines INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0,"
                 + " missing INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL, engines TEXT NOT NULL DEFAULT '{}',"
-                + " outputs TEXT NOT NULL DEFAULT '{}', error TEXT, read_at INTEGER NOT NULL DEFAULT 0, source BLOB)");
+                + " outputs TEXT NOT NULL DEFAULT '{}', error TEXT, read_at INTEGER NOT NULL DEFAULT 0, names TEXT, source BLOB)");
         db.execSQL("CREATE TABLE lines(item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, idx INTEGER NOT NULL,"
                 + " section INTEGER NOT NULL, text TEXT NOT NULL, english TEXT, fixes TEXT, PRIMARY KEY(item, idx)) WITHOUT ROWID");
         db.execSQL("CREATE TABLE cache(key TEXT NOT NULL, engine TEXT NOT NULL, english TEXT NOT NULL, used INTEGER NOT NULL,"
@@ -128,7 +128,31 @@ public final class Store extends SQLiteOpenHelper {
         item.outputs = cursor.getString(9);
         item.error = cursor.getString(10);
         item.readAt = cursor.getInt(11);
+        item.names = cursor.getString(12);
         return item;
+    }
+
+    /** Stores an edited text, or the lines made from it. Null leaves either as it is. */
+    public void replace(long id, String source, List<String> lines, int[] sections) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues();
+            if (source != null) values.put("source", pack(source));
+            if (lines != null) {
+                db.delete("lines", "item = " + id, null);
+                insertLines(db, id, lines, sections);
+                values.put("lines", lines.size());
+                values.put("done", 0);
+                values.put("missing", 0);
+                values.put("engines", "{}");
+                values.put("read_at", 0);
+            }
+            db.update("items", values, "id = " + id, null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public void set(long id, String column, Object value) {

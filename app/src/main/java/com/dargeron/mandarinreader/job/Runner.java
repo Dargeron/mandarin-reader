@@ -46,7 +46,7 @@ public final class Runner {
         Annotator annotator() throws Exception;
 
         /** Writes one output ("pinyin", "gloss" or "english") of an item to the chosen folder. */
-        void write(long item, String output, Options options, Map<String, String> names) throws Exception;
+        void write(long item, String output, Options options) throws Exception;
 
         boolean connected();
 
@@ -213,10 +213,6 @@ public final class Runner {
         return status;
     }
 
-    public Map<String, String> names() {
-        return names;
-    }
-
     /** Lines finished so far for each item of the run, ahead of what the store holds. */
     public Map<Long, Integer> progress() {
         Map<Long, Integer> done = new LinkedHashMap<>();
@@ -351,7 +347,9 @@ public final class Runner {
             // Names are a refinement; without them the text is still translated.
             names = Map.of();
         }
+        String namesJson = new JSONObject(names).toString();
         for (FileWork file : added) {
+            store.set(file.id, "names", namesJson);
             fillFromCache(file, engine);
             for (int i = 0; i < file.text.length; i++) {
                 if (file.filled[i]) continue;
@@ -820,7 +818,7 @@ public final class Runner {
         writing++;
         writer.execute(() -> {
             try {
-                host.write(file.id, output, chosen, names);
+                host.write(file.id, output, chosen);
             } catch (Exception e) {
                 // The translation is safe in the store; the item says that its files still have to be saved.
                 store.set(file.id, "error", e.getMessage());

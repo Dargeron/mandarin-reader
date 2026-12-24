@@ -81,7 +81,7 @@ public class RunnerTest {
                 return PinyinTest.load();
             }
 
-            @Override public void write(long item, String output, Options options, Map<String, String> names) throws Exception {
+            @Override public void write(long item, String output, Options options) throws Exception {
                 if (store.item(item).title.equals(unwritable)) throw new java.io.IOException("The folder is gone.");
                 written.add(store.item(item).title + "." + output);
             }

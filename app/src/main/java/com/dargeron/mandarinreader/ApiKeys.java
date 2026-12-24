@@ -16,6 +16,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
+/** API keys, encrypted with a key that never leaves the Android Keystore, outside any backup. */
 final class ApiKeys {
     private static final String STORE = "AndroidKeyStore";
     private final File directory;
@@ -24,10 +25,16 @@ final class ApiKeys {
         directory = context.getNoBackupFilesDir();
     }
 
-    private AtomicFile file(String provider) {
-        if (!"gemini".equals(provider) && !"luna".equals(provider)) {
-            throw new IllegalArgumentException();
+    static boolean isProvider(String provider) {
+        for (com.dargeron.mandarinreader.engine.EngineSpec engine : com.dargeron.mandarinreader.engine.Engines.all()) {
+            if (engine.online() && engine.key().equals(provider)) return true;
         }
+        return false;
+    }
+
+    private AtomicFile file(String provider) {
+        // The name becomes part of a path, so only known providers pass.
+        if (!isProvider(provider)) throw new IllegalArgumentException(provider);
         return new AtomicFile(new File(directory, provider + ".key"));
     }
 
