@@ -3,4 +3,6 @@ build/
 local.properties
 .idea/
 *.iml
-app/src/main/assets/cedict.data
+__pycache__/
+data/cedict.gz
+app/src/main/assets/lexicon.bin
