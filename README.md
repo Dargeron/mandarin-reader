@@ -1,6 +1,6 @@
 # Mandarin Reader
 
-[Download the APK from Releases](https://github.com/Dargeron/mandarin-reader/releases/latest). Uninstall version 1.x first, because its signing key was different.
+[Download the latest APK](https://github.com/Dargeron/mandarin-reader/releases/latest/download/Mandarin-Reader.apk). Uninstall version 1.x first, because its signing key was different.
 
 An Android 8+ app for learning Mandarin from subtitles and books. It sets each line as pinyin, Chinese, word glosses and English, and writes the results as subtitle files or a study EPUB.
 
@@ -67,7 +67,7 @@ gradle testDebugUnitTest assembleRelease
 node --test tests/*.test.cjs
 ```
 
-Set `APPS_KEYSTORE` (a PKCS12 file), `APPS_KEYSTORE_PASSWORD` and `APPS_KEY_ALIAS` to sign with your own key, so that a new version installs over the old one. CI takes the same from the secrets `APPS_KEYSTORE_BASE64`, `APPS_KEYSTORE_PASSWORD` and `APPS_KEY_ALIAS`. Without them the build uses the machine's debug key.
+Set `APPS_KEYSTORE` (a PKCS12 file), `APPS_KEYSTORE_PASSWORD` and `APPS_KEY_ALIAS` to sign with your own key, so that a new version installs over the old one. GitHub signs releases with the secret `APPS_SIGNING`; see [AGENTS.md](AGENTS.md). Without them the build uses the machine's debug key.
 
 Set `ROBOLECTRIC_REPO` if Robolectric has to fetch Android from a mirror.
 
